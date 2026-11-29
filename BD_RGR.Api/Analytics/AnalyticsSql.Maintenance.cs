@@ -64,8 +64,10 @@ internal static partial class AnalyticsSql
         """;
 
     private const string StaffDepartments = StaffFilter + """
-        SELECT r.department_id AS id, coalesce(d.name, '#' || r.department_id) AS label, count(*) AS count
+        SELECT r.department_id AS id, coalesce(d.name, '#' || r.department_id) AS label,
+               r.hr_event_type::text AS event, count(*) AS count
         FROM records r LEFT JOIN public.department d ON d.id = r.department_id
-        GROUP BY r.department_id, d.name ORDER BY count DESC, label, id
+        GROUP BY r.department_id, d.name, r.hr_event_type
+        ORDER BY sum(count(*)) OVER (PARTITION BY r.department_id) DESC, label, id, r.hr_event_type
         """;
 }

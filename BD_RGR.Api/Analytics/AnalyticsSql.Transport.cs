@@ -33,28 +33,24 @@ internal static partial class AnalyticsSql
         )
         """;
 
-    private const string FreightPositions = ShipmentFilter + """
-        , positions AS (
-            SELECT s.id AS shipment_id, c.cargo_type_id, p.quantity * c.mass AS mass
-            FROM shipments s
-            JOIN public.transported_cargo p ON p.cargo_transportation_id = s.id
+    private const string FreightWeeks = ShipmentFilter + """
+        SELECT date_trunc('week', s.date::timestamp)::date AS date, count(*) AS shipments
+        FROM shipments s
+        WHERE @cargoType IS NULL OR EXISTS (
+            SELECT 1 FROM public.transported_cargo p
             JOIN public.cargo c ON c.id = p.cargo_id
-            WHERE @cargoType IS NULL OR c.cargo_type_id = @cargoType
-        ), matches AS (
-            SELECT s.date FROM shipments s
-            WHERE @cargoType IS NULL OR EXISTS (SELECT 1 FROM positions p WHERE p.shipment_id = s.id)
+            WHERE p.cargo_transportation_id = s.id AND c.cargo_type_id = @cargoType
         )
+        GROUP BY 1 ORDER BY 1
         """;
 
-    private const string FreightWeeks = FreightPositions + """
-        SELECT date_trunc('week', date::timestamp)::date AS date, count(*) AS shipments
-        FROM matches GROUP BY 1 ORDER BY 1
-        """;
-
-    private const string FreightByType = FreightPositions + """
-        SELECT p.cargo_type_id AS id, coalesce(t.name, '#' || p.cargo_type_id) AS label, sum(p.mass) AS mass
-        FROM positions p LEFT JOIN public.cargo_type t ON t.id = p.cargo_type_id
-        GROUP BY p.cargo_type_id, t.name ORDER BY mass DESC, label, id
+    private const string FreightByType = ShipmentFilter + """
+        SELECT c.cargo_type_id AS id, coalesce(t.name, '#' || c.cargo_type_id) AS label, sum(p.quantity * c.mass) AS mass
+        FROM shipments s
+        JOIN public.transported_cargo p ON p.cargo_transportation_id = s.id
+        JOIN public.cargo c ON c.id = p.cargo_id
+        LEFT JOIN public.cargo_type t ON t.id = c.cargo_type_id
+        GROUP BY c.cargo_type_id, t.name ORDER BY mass DESC, label, id
         """;
 
     private const string TruckRanking = ShipmentFilter + """

@@ -14,20 +14,21 @@ internal sealed partial class DashboardData
     private sealed record BrigadeTotal(int Id, string Label, long Repairs);
     private sealed record ComponentCount(string Label, string Operation, long Count);
     private sealed record StaffMonth(DateOnly Date, string Event, long Count);
-    private sealed record DepartmentCount(int Id, string Label, long Count);
+    private sealed record DepartmentCount(int Id, string Label, string Event, long Count);
 
     private async Task Fleet(Build b, CancellationToken ct)
     {
         var statuses = b.Read<StatusCount>("statuses", ct);
-        var garages = b.Read<GarageCount>("by-garage", ct);
+        var garages = b.Read<GarageCount>("by-garage", ct, "status");
         await Task.WhenAll(statuses, garages);
 
         var totals = statuses.Result.ToDictionary(row => row.Status, row => row.Count);
         var garageCounts = garages.Result.ToDictionary(row => (row.Label, row.Status), row => row.Count);
         b.Chart("DashboardStatusChart", "donut", Count, Statuses.Select(status =>
             (new DashboardLabel(StatusTitle(status), status, true), (decimal?)totals.GetValueOrDefault(status))), "status");
-        b.Matrix("DashboardGarageStack", "stack", "Garage", garages.Result.Select(row => row.Label).Distinct().ToArray(),
-            Statuses, StatusTitle, (garage, status) => garageCounts.GetValueOrDefault((garage, status)));
+        b.Matrix("DashboardGarageStack", "stack", "Garage",
+            garages.Result.Select(row => row.Label).Distinct().Select(label => Label(label)).ToArray(),
+            Statuses, StatusTitle, (garage, status) => garageCounts.GetValueOrDefault((garage.Text, status)), horizontal: true);
     }
 
     private async Task Mileage(Build b, CancellationToken ct)
@@ -42,7 +43,7 @@ internal sealed partial class DashboardData
         b.Chart("DashboardOdometer", "line", Km, odometer.Result.Select(row =>
             (Label(ResourceReader.BoundsDate(row.Date)), (decimal?)row.Mileage)), categoryKey: "FieldDate");
         b.Chart("DashboardMileageRanking", "bar", Km, ranking.Result.Where(row => row.Distance is not null)
-            .Select(row => (Label(row.Label, row.Id), row.Distance)), "vehicle");
+            .Select(row => (Label(row.Label, row.Id), row.Distance)), "vehicle", horizontal: true);
     }
 
     private async Task Repairs(Build b, CancellationToken ct)
@@ -54,7 +55,7 @@ internal sealed partial class DashboardData
         b.Trend("DashboardMonthlyRepairs", "bar", Count, months.Result.Select(row => (row.Date, (decimal)row.Repairs)), "month");
         b.Trend("DashboardMonthlyCost", "bar", Cost, months.Result.Select(row => (row.Date, row.Cost)), "month");
         b.Chart("DashboardRepairRanking", "bar", Cost,
-            vehicles.Result.Select(row => (Label(row.Label, row.Id), (decimal?)row.Cost)), "vehicle");
+            vehicles.Result.Select(row => (Label(row.Label, row.Id), (decimal?)row.Cost)), "vehicle", fullWidth: true);
     }
 
     private async Task Teams(Build b, CancellationToken ct)
@@ -64,11 +65,12 @@ internal sealed partial class DashboardData
         await Task.WhenAll(brigades, components);
 
         b.Chart("DashboardRepairsByTeam", "bar", Count,
-            brigades.Result.Select(row => (Label(row.Label, row.Id), (decimal?)row.Repairs)), "brigade");
+            brigades.Result.Select(row => (Label(row.Label, row.Id), (decimal?)row.Repairs)), "brigade", horizontal: true);
         var counts = components.Result.ToDictionary(row => (row.Label, row.Operation), row => row.Count);
-        b.Matrix("DashboardOperationsByPart", "stack", "Component", components.Result.Select(row => row.Label).Distinct().ToArray(),
+        b.Matrix("DashboardOperationsByPart", "stack", "Component",
+            components.Result.Select(row => row.Label).Distinct().Select(label => Label(label)).ToArray(),
             ["ремонт", "замена"], key => key == "ремонт" ? "Enumoperationtype1" : "Enumoperationtype0",
-            (part, type) => counts.GetValueOrDefault((part, type)));
+            (part, type) => counts.GetValueOrDefault((part.Text, type)), horizontal: true);
     }
 
     private async Task Staff(Build b, CancellationToken ct)
@@ -78,10 +80,12 @@ internal sealed partial class DashboardData
         await Task.WhenAll(months, departments);
 
         var counts = months.Result.ToDictionary(row => (ResourceReader.BoundsDate(row.Date), row.Event), row => row.Count);
-        var periods = counts.Count == 0 ? [] : b.Dates("month").Select(ResourceReader.BoundsDate).ToArray();
+        var periods = counts.Count == 0 ? [] : b.Dates("month").Select(date => Label(ResourceReader.BoundsDate(date))).ToArray();
         b.Matrix("DashboardMonthlyEvents", "group", "DashboardMonthAxis", periods, Events, kind => EventTitles[Array.IndexOf(Events, kind)],
-            (month, kind) => counts.GetValueOrDefault((month, kind)));
-        b.Chart("DashboardDepartmentRanking", "bar", Count,
-            departments.Result.Select(row => (Label(row.Label, row.Id), (decimal?)row.Count)), "department");
+            (month, kind) => counts.GetValueOrDefault((month.Text, kind)), fullWidth: true);
+        var departmentCounts = departments.Result.ToDictionary(row => (ResourceReader.Id(row.Id), row.Event), row => row.Count);
+        var labels = departments.Result.DistinctBy(row => row.Id).Select(row => Label(row.Label, row.Id)).ToArray();
+        b.Matrix("DashboardDepartmentRanking", "group", "Department", labels, Events, kind => EventTitles[Array.IndexOf(Events, kind)],
+            (department, kind) => departmentCounts.GetValueOrDefault((department.Choice!, kind)), "department", horizontal: true, fullWidth: true);
     }
 }

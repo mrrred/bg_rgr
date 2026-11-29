@@ -14,32 +14,26 @@ internal static partial class AnalyticsSql
         WHERE (@garage IS NULL OR v.garage_id = @garage)
         """;
 
-    private const string FleetFilter = "WITH candidates AS (" + VehicleCategories + """
-          AND (@status IS NULL OR v.status = CAST(@status AS public.vehicle_status))
+    private const string VehicleScope = "WITH candidates AS (" + VehicleCategories + """
         ), scoped AS (
             SELECT * FROM candidates WHERE @category IS NULL OR category = @category
         )
         """;
 
-    private const string FleetStatuses = FleetFilter + """
-        SELECT status::text AS status, count(*) AS count, sum(count(*)) OVER ()::bigint AS total
+    private const string FleetStatuses = VehicleScope + """
+        SELECT status::text AS status, count(*) AS count
         FROM scoped GROUP BY scoped.status ORDER BY scoped.status
         """;
 
-    private const string FleetGarages = FleetFilter + """
+    private const string FleetGarages = VehicleScope + """
         SELECT coalesce(nullif(concat_ws(' · ', g.number, g.name), ''), '#' || s."garageId") AS label,
                s.status::text AS status, count(*) AS count
         FROM scoped s LEFT JOIN public.garage g ON g.id = s."garageId"
+        WHERE @status IS NULL OR s.status = CAST(@status AS public.vehicle_status)
         GROUP BY s."garageId", g.number, g.name, s.status ORDER BY label, s.status
         """;
 
-    private const string MileageFilter = "WITH candidates AS (" + VehicleCategories + """
-        ), scoped AS (
-            SELECT * FROM candidates WHERE @category IS NULL OR category = @category
-        )
-        """;
-
-    private const string MileageVehicles = MileageFilter + """
+    private const string MileageVehicles = VehicleScope + """
         SELECT id, label, "garageId", category FROM scoped ORDER BY label, id
         """;
 
@@ -50,7 +44,7 @@ internal static partial class AnalyticsSql
         """;
 
     // The per-vehicle date constraint also supports index scans in both directions.
-    private const string MileageRanking = MileageFilter + """
+    private const string MileageRanking = VehicleScope + """
         , bounds AS (
             SELECT v.id, v.label, coalesce(a.reading_date, inside.reading_date) AS "startReading",
                    z.reading_date AS "endReading",
@@ -76,11 +70,11 @@ internal static partial class AnalyticsSql
         SELECT * FROM bounds ORDER BY distance DESC NULLS LAST, label, id
         """;
 
-    private const string MileageSelection = MileageFilter + CurrentVehicle + """
+    private const string MileageSelection = VehicleScope + CurrentVehicle + """
         SELECT id FROM selected
         """;
 
-    private const string Odometer = MileageFilter + CurrentVehicle + """
+    private const string Odometer = VehicleScope + CurrentVehicle + """
         , points AS (
             SELECT m.reading_date AS date, m.mileage FROM public.vehicle_mileage_log m
             JOIN selected v ON v.id = m.vehicle_id WHERE m.reading_date BETWEEN @from AND @to

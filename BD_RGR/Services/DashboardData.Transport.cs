@@ -18,23 +18,23 @@ internal sealed partial class DashboardData
         {
             var ranking = await b.Read<RouteTotal>("ranking", ct);
             b.Chart("DashboardRouteFrequency", "bar", Count,
-                ranking.Select(row => (Label(row.Label, row.Id), (decimal?)row.Trips)), "route");
+                ranking.Select(row => (Label(row.Label, row.Id), (decimal?)row.Trips)), "route", horizontal: true);
             b.Chart("DashboardAveragePassengers", "bar", People,
-                ranking.Select(row => (Label(row.Label, row.Id), (decimal?)row.Average)), "route");
+                ranking.Select(row => (Label(row.Label, row.Id), (decimal?)row.Average)), "route", horizontal: true);
             return;
         }
 
         var days = b.Read<PassengerDay>("daily", ct);
         var routes = b.Read<RouteTotal>("routes", ct);
         await Task.WhenAll(days, routes);
-        b.Trend("PassengersByDay", "line", People, days.Result.Select(row => (row.Date, (decimal)row.Passengers)), "day");
+        b.Trend("PassengersByDay", "line", People, days.Result.Select(row => (row.Date, (decimal)row.Passengers)), "day", fullWidth: true);
         b.Chart("DashboardPassengerRanking", "bar", People,
-            routes.Result.Select(row => (Label(row.Label, row.Id), (decimal?)row.Passengers)), "route");
+            routes.Result.Select(row => (Label(row.Label, row.Id), (decimal?)row.Passengers)), "route", fullWidth: true, horizontal: true);
     }
 
     private async Task Freight(Build b, CancellationToken ct)
     {
-        var weeks = b.Read<FreightWeek>("weekly", ct);
+        var weeks = b.Read<FreightWeek>("weekly", ct, "cargoType");
         var types = b.Read<CargoTotal>("cargo-types", ct);
         await Task.WhenAll(weeks, types);
 
@@ -58,6 +58,6 @@ internal sealed partial class DashboardData
             new DashboardHeatRow(truck.Label, buckets.Select(bucket => cells.GetValueOrDefault((truck.Id, bucket))).ToArray())).ToArray());
 
         b.Chart("DashboardTruckRanking", "bar", Count,
-            ranking.Result.Select(row => (Label(row.Label, row.Id), (decimal?)row.Shipments)), "truck");
+            ranking.Result.Select(row => (Label(row.Label, row.Id), (decimal?)row.Shipments)), "truck", fullWidth: true);
     }
 }

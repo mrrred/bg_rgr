@@ -30,7 +30,7 @@
         </DataTemplate>
         <DataTemplate x:Key="DashboardPlotPanel">
             <StackPanel>
-                <views:DashboardChartView x:Name="Chart" Height="320" Plot="{Binding}" DrillRequested="Chart_DrillRequested"
+                <views:DashboardChartView x:Name="Chart" MinHeight="320" Plot="{Binding}" DrillRequested="Chart_DrillRequested"
                                           Scope="{Binding DataContext.ChartScope, RelativeSource={RelativeSource AncestorType=views:AnalyticsView}}">
                     <AutomationProperties.Name>
                         <MultiBinding Converter="{StaticResource TranslateKey}">
@@ -42,6 +42,11 @@
                 <Button Content="{loc:Loc ExportChart}" IsEnabled="{Binding HasValues}" Click="Export_Click"
                         Tag="{Binding ElementName=Chart}" HorizontalAlignment="Right" Margin="0,4,0,0" />
             </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="DashboardPlotCard">
+            <Border Style="{StaticResource Card}" Padding="8" Margin="0,0,8,8" VerticalAlignment="Top">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource DashboardPlotPanel}" />
+            </Border>
         </DataTemplate>
     </UserControl.Resources>
     <ScrollViewer x:Name="AnalyticsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -102,33 +107,47 @@
             </Border>
 
             <primitives:UniformGrid Columns="{Binding Tag, ElementName=ChartPanels}"
-                                    Visibility="{Binding HasMileageCharts, Converter={StaticResource BooleanToVisibility}}">
-                <Border Style="{StaticResource Card}" Padding="8" Margin="0,0,8,8">
+                                    Visibility="{Binding HasFreightCharts, Converter={StaticResource BooleanToVisibility}}">
+                <Border Style="{StaticResource Card}" Padding="8" Margin="0,0,8,8" VerticalAlignment="Top">
+                    <StackPanel>
+                        <ContentPresenter Content="{Binding CargoTypeFilter}" ContentTemplate="{StaticResource DashboardFilterField}"
+                                          HorizontalAlignment="Left" IsEnabled="{Binding IsReady}" />
+                        <ContentPresenter Content="{Binding WeeklyShipments}" ContentTemplate="{StaticResource DashboardPlotPanel}" />
+                    </StackPanel>
+                </Border>
+                <ContentPresenter Content="{Binding CargoMass}" ContentTemplate="{StaticResource DashboardPlotCard}" />
+            </primitives:UniformGrid>
+
+            <StackPanel Visibility="{Binding HasFleetCharts, Converter={StaticResource BooleanToVisibility}}">
+                <ContentPresenter Content="{Binding FleetStatuses}" ContentTemplate="{StaticResource DashboardPlotCard}" />
+                <Border Style="{StaticResource Card}" Padding="8" Margin="0,0,8,8" VerticalAlignment="Top">
+                    <StackPanel>
+                        <ContentPresenter Content="{Binding FleetStatusFilter}" ContentTemplate="{StaticResource DashboardFilterField}"
+                                          HorizontalAlignment="Left" IsEnabled="{Binding IsReady}" />
+                        <ContentPresenter Content="{Binding FleetByGarage}" ContentTemplate="{StaticResource DashboardPlotPanel}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <StackPanel Visibility="{Binding HasMileageCharts, Converter={StaticResource BooleanToVisibility}}">
+                <Border Style="{StaticResource Card}" Padding="8" Margin="0,0,8,8" VerticalAlignment="Top">
                     <StackPanel>
                         <ContentPresenter Content="{Binding MileageFilter}" ContentTemplate="{StaticResource DashboardFilterField}"
                                           HorizontalAlignment="Left" IsEnabled="{Binding IsReady}" />
                         <ContentPresenter Content="{Binding Odometer}" ContentTemplate="{StaticResource DashboardPlotPanel}" />
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource Card}" Padding="8" Margin="0,0,8,8">
-                    <ContentPresenter Content="{Binding MileageRanking}" ContentTemplate="{StaticResource DashboardPlotPanel}" />
-                </Border>
-            </primitives:UniformGrid>
+                <ContentPresenter Content="{Binding MileageRanking}" ContentTemplate="{StaticResource DashboardPlotCard}" />
+            </StackPanel>
 
-            <ItemsControl x:Name="ChartPanels" ItemsSource="{Binding MainCharts}">
+            <ItemsControl x:Name="ChartPanels" ItemsSource="{Binding MainCharts}" ItemTemplate="{StaticResource DashboardPlotCard}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <primitives:UniformGrid Columns="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Style="{StaticResource Card}" Padding="8" Margin="0,0,8,8">
-                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource DashboardPlotPanel}" />
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <ItemsControl ItemsSource="{Binding WideCharts}" ItemTemplate="{StaticResource DashboardPlotCard}" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

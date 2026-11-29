@@ -128,7 +128,9 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
         public Task<T[]> Read<T>(string part, CancellationToken ct, string? partFilter = null) =>
             source.ReadAsync<T>(name, part, request, request.Values.Where(filter => filter.Key == partFilter || name switch
             {
+                "freight" => filter.Key != "cargoType",
                 "trucks" => filter.Key != "grouping",
+                "fleet" => filter.Key != "status",
                 "mileage" => filter.Key != "vehicle",
                 _ => true
             }), ct);
@@ -150,7 +152,7 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
         }
 
         public void Chart(string title, string kind, string unit, IEnumerable<(DashboardLabel Label, decimal? Value)> items,
-            string? filter = null, string? categoryKey = null)
+            string? filter = null, string? categoryKey = null, bool fullWidth = false, bool horizontal = false)
         {
             var values = items.ToArray();
             Charts.Add(new(title, kind, unit, values.Select(item => item.Label).ToArray(),
@@ -158,23 +160,25 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
                 categoryKey ?? (filter switch
                 {
                     "route" => "Route", "truck" => "Truck", "vehicle" => "Vehicle",
-                    "brigade" => "Brigade", "department" => "Department", _ => null
-                })));
+                    "brigade" => "Brigade", _ => null
+                }), fullWidth, horizontal));
         }
 
-        public void Trend(string title, string kind, string unit, IEnumerable<(DateOnly Date, decimal Value)> rows, string cadence)
+        public void Trend(string title, string kind, string unit, IEnumerable<(DateOnly Date, decimal Value)> rows, string cadence,
+            bool fullWidth = false)
         {
             var totals = rows.ToDictionary(row => row.Date, row => row.Value);
             var keys = totals.Count == 0 ? [] : Dates(cadence).ToArray();
             Chart(title, kind, unit, keys.Select(date => (Label(ResourceReader.BoundsDate(date)), (decimal?)totals.GetValueOrDefault(date))),
-                categoryKey: cadence switch { "month" => "DashboardMonthAxis", "week" => "DashboardWeekAxis", _ => "FieldDate" });
+                categoryKey: cadence switch { "month" => "DashboardMonthAxis", "week" => "DashboardWeekAxis", _ => "FieldDate" },
+                fullWidth: fullWidth);
         }
 
-        public void Matrix(string title, string kind, string categoryKey, string[] axes, string[] series, Func<string, string> titleFor,
-            Func<string, string, decimal> count) =>
-            Charts.Add(new(title, kind, Count, axes.Select(axis => Label(axis)).ToArray(),
+        public void Matrix(string title, string kind, string categoryKey, DashboardLabel[] axes, string[] series, Func<string, string> titleFor,
+            Func<DashboardLabel, string, decimal> count, string? filter = null, bool horizontal = false, bool fullWidth = false) =>
+            Charts.Add(new(title, kind, Count, axes,
                 series.Select(key => new DashboardSeries(titleFor(key), axes.Select(axis => (decimal?)count(axis, key)).ToArray())).ToArray(),
-                null, categoryKey));
+                filter, categoryKey, fullWidth, horizontal));
     }
 
     private static DashboardLabel Label(string text, int? id = null, bool localized = false) =>

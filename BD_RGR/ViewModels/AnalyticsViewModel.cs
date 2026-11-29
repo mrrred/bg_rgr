@@ -70,10 +70,13 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
     public bool HasGroups => _groups.Length > 0;
     public DashboardFilter[] Filters => _filters;
     public DashboardFilter? HeatFilter => Filters.FirstOrDefault(filter => filter.Name == "grouping");
+    public DashboardFilter? CargoTypeFilter => Filters.FirstOrDefault(filter => filter.Name == "cargoType");
+    public DashboardFilter? FleetStatusFilter => Filters.FirstOrDefault(filter => filter.Name == "status");
     public DashboardFilter? MileageFilter => _current?.Link.Screen.Name == "mileage"
         ? Filters.FirstOrDefault(filter => filter.Name == "vehicle")
         : null;
-    public IEnumerable<DashboardFilter> GlobalFilters => Filters.Where(filter => filter != HeatFilter && filter != MileageFilter);
+    public IEnumerable<DashboardFilter> GlobalFilters => Filters.Where(filter => filter != HeatFilter && filter != CargoTypeFilter &&
+        filter != FleetStatusFilter && filter != MileageFilter);
     public bool HasScreen => _current is not null;
     public bool HasPeriod => _current?.Link.Screen.HasPeriod == true;
     public string ScreenTitle => _current?.Link.Title ?? "";
@@ -101,7 +104,15 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
     public string FilterError => _invalidPeriod ? Translation.Current["AnalyticsPeriodInvalid"] : "";
 
     public DashboardPlot[] Charts => _current?.Result?.Charts ?? [];
-    public IEnumerable<DashboardPlot> MainCharts => MileageFilter is null ? Charts : [];
+    public IEnumerable<DashboardPlot> MainCharts => MileageFilter is null && FleetStatusFilter is null && CargoTypeFilter is null
+        ? Charts.Where(chart => !chart.FullWidth) : [];
+    public IEnumerable<DashboardPlot> WideCharts => Charts.Where(chart => chart.FullWidth);
+    public DashboardPlot? WeeklyShipments => Charts.FirstOrDefault(chart => chart.TitleKey == "DashboardWeeklyShipments");
+    public DashboardPlot? CargoMass => Charts.FirstOrDefault(chart => chart.TitleKey == "DashboardMassByType");
+    public bool HasFreightCharts => WeeklyShipments is not null;
+    public DashboardPlot? FleetStatuses => Charts.FirstOrDefault(chart => chart.TitleKey == "DashboardStatusChart");
+    public DashboardPlot? FleetByGarage => Charts.FirstOrDefault(chart => chart.TitleKey == "DashboardGarageStack");
+    public bool HasFleetCharts => FleetByGarage is not null;
     public DashboardPlot? Odometer => Charts.FirstOrDefault(chart => chart.TitleKey == "DashboardOdometer");
     public DashboardPlot? MileageRanking => Charts.FirstOrDefault(chart => chart.TitleKey == "DashboardMileageRanking");
     public DashboardHeatMap? HeatMap => _current?.Result?.HeatMap;
@@ -367,6 +378,8 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
             UpdateVehicles(request.Values.GetValueOrDefault("vehicle"));
             Notify(nameof(Filters));
             Notify(nameof(HeatFilter));
+            Notify(nameof(CargoTypeFilter));
+            Notify(nameof(FleetStatusFilter));
             Notify(nameof(MileageFilter));
         }
         finally
@@ -415,6 +428,13 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
     {
         Notify(nameof(Charts));
         Notify(nameof(MainCharts));
+        Notify(nameof(WideCharts));
+        Notify(nameof(WeeklyShipments));
+        Notify(nameof(CargoMass));
+        Notify(nameof(HasFreightCharts));
+        Notify(nameof(FleetStatuses));
+        Notify(nameof(FleetByGarage));
+        Notify(nameof(HasFleetCharts));
         Notify(nameof(Odometer));
         Notify(nameof(MileageRanking));
         Notify(nameof(HeatMap));
@@ -500,8 +520,8 @@ internal static class DashboardFormatting
 {
     internal static string Number(decimal value) => value.ToString("#,##0.###", Translation.Current.Culture);
 
-    internal static string Label(DashboardLabel label, bool shortDate = false) =>
+    internal static string Label(DashboardLabel label) =>
         label.Localized ? Translation.Current[label.Text] :
         DateOnly.TryParseExact(label.Text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-            ? date.ToString(shortDate ? "dd.MM" : "d", Translation.Current.Culture) : label.Text;
+            ? date.ToString("d", Translation.Current.Culture) : label.Text;
 }

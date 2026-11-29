@@ -86,8 +86,18 @@ public sealed class DashboardChartView : ContentControl
         {
             ContentControl control = plot.Kind == "donut" ? new PieChart() : new CartesianChart();
             control.Background = Background;
+            control.Height = PlotHeight(plot);
             var chart = (IChartView)control;
-            ConfigurePlot(chart, plot);
+            ConfigurePlot(chart, plot, ActualWidth);
+            if (plot.Horizontal && control is CartesianChart rows && rows.YAxes.Single() is Axis categories)
+            {
+                var labels = plot.Labels.Select(DashboardFormatting.Label).ToArray();
+                rows.SizeChanged += (_, e) =>
+                {
+                    if (e.WidthChanged)
+                        categories.Labels = RowLabels(labels, e.NewSize.Width);
+                };
+            }
             chart.DataPointerDown += PointClicked;
             Content = control;
         }
@@ -132,13 +142,13 @@ public sealed class DashboardChartView : ContentControl
     private SKImage RenderPlot(DashboardPlot plot)
     {
         var width = Math.Max(660, (int)Math.Ceiling(ActualWidth));
-        var height = Math.Max(340, (int)Math.Ceiling(ActualHeight));
+        var height = Math.Max(340, (int)Math.Ceiling(PlotHeight(plot)));
         InMemorySkiaSharpChart imageChart;
         if (plot.Kind == "donut")
             imageChart = new SKPieChart { Width = width, Height = height, Background = Paper };
         else
             imageChart = new SKCartesianChart { Width = width, Height = height, Background = Paper };
-        ConfigurePlot((IChartView)imageChart, plot);
+        ConfigurePlot((IChartView)imageChart, plot, width);
         return imageChart.GetImage();
     }
 
@@ -147,7 +157,7 @@ public sealed class DashboardChartView : ContentControl
         var width = Math.Max(660, (int)Math.Ceiling(ActualWidth));
         var dayCount = table.Columns.Length;
         var start = Math.Clamp(_heatOffset, 0, dayCount - 1);
-        var count = _heatColumnCount > 0 ? Math.Min(_heatColumnCount, dayCount - start) : HeatColumns(width, dayCount);
+        var count = _heatColumnCount > 0 ? Math.Min(_heatColumnCount, dayCount - start) : HeatColumns(width, table);
         var chart = new SKCartesianChart
         {
             Width = width, Height = (int)Math.Ceiling(HeatHeight(table)), Background = Paper
@@ -157,40 +167,42 @@ public sealed class DashboardChartView : ContentControl
         var subtitle = first.Localized ? Scope : DashboardFormatting.Label(first);
         if (!first.Localized && count > 1)
             subtitle += $" – {DashboardFormatting.Label(last)}";
-        Configure(chart, Translation.Current[table.TitleKey], subtitle, false);
+        Configure(chart, Translation.Current[table.TitleKey], subtitle, false, width);
         ConfigureHeat(chart, table, start, count, HeatPeak(table));
         return chart.GetImage();
     }
 
-    private void ConfigurePlot(IChartView chart, DashboardPlot plot)
+    private void ConfigurePlot(IChartView chart, DashboardPlot plot, double width)
     {
         var text = Translation.Current;
         var unit = text[plot.UnitKey];
         var subtitle = plot.Kind == "donut" ? (Scope.Length > 0 ? $"{Scope} · {unit}" : unit) : Scope;
         Configure(chart, text[plot.TitleKey], subtitle,
-            plot.Kind == "donut" || plot.Series.Length > 1);
+            plot.Kind == "donut" || plot.Series.Length > 1, width);
         if (chart is ICartesianChartView cartesian)
         {
-            var labels = plot.Labels.Select(label => DashboardFormatting.Label(label, shortDate: true)).ToArray();
-            var axis = CategoryAxis(labels.Select(label => Shorten(label, 15)).ToArray());
+            var labels = plot.Labels.Select(DashboardFormatting.Label).ToArray();
+            var axis = CategoryAxis(plot.Horizontal ? RowLabels(labels, width) : labels.Select(label => Shorten(label, 15)).ToArray(),
+                forceStep: plot.Horizontal);
             if (plot.CategoryKey is { } category)
                 NameAxis(axis, text[category]);
-            var longLabels = labels.Any(label => label.Length > 10);
-            axis.LabelsRotation = labels.Length > 8 || (labels.Length >= 4 && longLabels) ? -35 : 0;
+            var longLabels = plot.CategoryKey is "FieldDate" or "DashboardMonthAxis" or "DashboardWeekAxis" ||
+                labels.Any(label => label.Length > 10);
+            axis.IsInverted = plot.Horizontal;
+            axis.LabelsRotation = !plot.Horizontal && (labels.Length > 8 || (labels.Length >= 4 && longLabels)) ? -35 : 0;
             if (axis.LabelsRotation != 0 && longLabels)
                 chart.DrawMargin = new ChartMargin((float)(LabelSize * 6.5), ChartMargin.Auto, ChartMargin.Auto, ChartMargin.Auto);
             axis.LabelsDensity = 1.4f;
             cartesian.FindingStrategy = FindingStrategy.CompareAllTakeClosest;
-            cartesian.XAxes = [axis];
-            cartesian.YAxes =
-            [
-                NameAxis(new Axis
-                {
-                    TextSize = LabelSize, LabelsPaint = TextPaint(), SeparatorsPaint = new SolidColorPaint(GridColor),
-                    MinStep = plot.UnitKey == "DashboardCountUnit" ? 1 : 0,
-                    Labeler = value => DashboardFormatting.Number((decimal)value)
-                }, unit)
-            ];
+            var values = NameAxis(new Axis
+            {
+                TextSize = LabelSize, LabelsPaint = TextPaint(), SeparatorsPaint = new SolidColorPaint(GridColor),
+                MinStep = plot.UnitKey == "DashboardCountUnit" ? 1 : 0,
+                MinLimit = plot.Horizontal && plot.Series.All(series => series.Values.All(value => !(value < 0))) ? 0 : null,
+                Labeler = value => DashboardFormatting.Number((decimal)value)
+            }, unit);
+            cartesian.XAxes = [plot.Horizontal ? values : axis];
+            cartesian.YAxes = [plot.Horizontal ? axis : values];
             chart.Series = plot.Series.Select((series, index) => CartesianSeries(plot, series, index, labels, unit)).ToArray();
         }
         else
@@ -223,18 +235,28 @@ public sealed class DashboardChartView : ContentControl
         var values = series.Values.Select(value => (double?)value).ToArray();
         string Caption(ChartPoint point) => $"{name} · {DashboardFormatting.Number((decimal)point.Coordinate.PrimaryValue)}";
         string Category(ChartPoint point) => (uint)point.Index < (uint)labels.Length ? labels[point.Index] : "";
-        return plot.Kind switch
+        return (plot.Kind, plot.Horizontal) switch
         {
-            "line" => new LineSeries<double?>
+            ("line", _) => new LineSeries<double?>
             {
                 Name = name, Values = values, LineSmoothness = 0, Fill = null, Stroke = new SolidColorPaint(accent, 2),
                 GeometrySize = labels.Length <= 45 ? 6 : 0, GeometryFill = new SolidColorPaint(accent), GeometryStroke = null,
                 EnableNullSplitting = true, XToolTipLabelFormatter = Category, YToolTipLabelFormatter = Caption
             },
-            "stack" => new StackedColumnSeries<double?>
+            ("stack", true) => new StackedRowSeries<double?>
+            {
+                Name = name, Values = values, Fill = new SolidColorPaint(accent), MaxBarWidth = 30,
+                XToolTipLabelFormatter = Caption, YToolTipLabelFormatter = Category
+            },
+            ("stack", false) => new StackedColumnSeries<double?>
             {
                 Name = name, Values = values, Fill = new SolidColorPaint(accent), MaxBarWidth = 45,
                 XToolTipLabelFormatter = Category, YToolTipLabelFormatter = Caption
+            },
+            (_, true) => new RowSeries<double?>
+            {
+                Name = name, Values = values, Fill = new SolidColorPaint(accent), MaxBarWidth = 30,
+                XToolTipLabelFormatter = Caption, YToolTipLabelFormatter = Category
             },
             _ => new ColumnSeries<double?>
             {
@@ -244,6 +266,30 @@ public sealed class DashboardChartView : ContentControl
         };
     }
 
+    private double PlotHeight(DashboardPlot plot) => plot.Horizontal
+        ? Math.Max(320, 135 + plot.Labels.Length * Math.Max(LabelSize * 2 + 8, plot.Kind == "group" ? 54 : 32))
+        : 320;
+
+    private string[] RowLabels(string[] labels, double chartWidth)
+    {
+        var width = (float)Math.Max(60, chartWidth * .48);
+        using var font = new SKFont(Typeface, (float)LabelSize);
+        return labels.Select(label => FitRowLabel(label, font, width)).ToArray();
+    }
+
+    private static string FitRowLabel(string label, SKFont font, float width)
+    {
+        var fit = font.BreakText(label, width, out _);
+        if (fit >= label.Length)
+            return label;
+
+        var space = label.LastIndexOf(' ', (int)fit);
+        var split = space > 0 ? space : (int)fit;
+        var remainder = label[split..].TrimStart();
+        var second = font.BreakText(remainder, width - font.MeasureText("…"), out _);
+        return label[..split] + "\n" + (font.MeasureText(remainder) <= width ? remainder : remainder[..(int)second] + "…");
+    }
+
     private FrameworkElement BuildHeatChart(DashboardHeatMap table)
     {
         var chart = new CartesianChart
@@ -251,7 +297,7 @@ public sealed class DashboardChartView : ContentControl
             Background = Background,
             Height = HeatHeight(table)
         };
-        Configure(chart, Translation.Current[table.TitleKey], "", false);
+        Configure(chart, Translation.Current[table.TitleKey], "", false, ActualWidth);
 
         var dayCount = table.Columns.Length;
         var peak = HeatPeak(table);
@@ -282,7 +328,7 @@ public sealed class DashboardChartView : ContentControl
         scroll.ValueChanged += (_, _) => Refresh();
         chart.SizeChanged += (_, e) =>
         {
-            var count = HeatColumns(e.NewSize.Width, dayCount);
+            var count = HeatColumns(e.NewSize.Width, table);
             if (count == visibleDays)
                 return;
             visibleDays = count;
@@ -296,17 +342,18 @@ public sealed class DashboardChartView : ContentControl
 
     private double HeatHeight(DashboardHeatMap table) => Math.Max(200, 95 + table.Rows.Length * Math.Max(26, FontSize + 10));
 
-    private int HeatColumns(double width, int dayCount) =>
-        Math.Clamp((int)((width - 105) / Math.Max(39, FontSize * 3)), 1, dayCount);
+    private int HeatColumns(double width, DashboardHeatMap table)
+    {
+        var columnWidth = table.Columns[0].Localized ? Math.Max(39, FontSize * 3) : Math.Max(80, FontSize * 6);
+        return Math.Clamp((int)((width - Math.Max(105, FontSize * 8)) / columnWidth), 1, table.Columns.Length);
+    }
 
     private static double HeatPeak(DashboardHeatMap table) =>
         Math.Max(1, table.Rows.SelectMany(row => row.Values).Max());
 
     private void ConfigureHeat(ICartesianChartView chart, DashboardHeatMap table, int start, int count, double peak)
     {
-        var days = table.Columns.Skip(start).Take(count)
-            .Select(label => DashboardFormatting.Label(label, shortDate: true)).ToArray();
-        var fullDates = table.Columns.Skip(start).Take(count).Select(label => DashboardFormatting.Label(label)).ToArray();
+        var days = table.Columns.Skip(start).Take(count).Select(DashboardFormatting.Label).ToArray();
         var trucks = table.Rows.Select(row => row.Label).ToArray();
         var points = table.Rows.SelectMany((row, y) => row.Values.Skip(start).Take(count).Select((value, x) =>
             new WeightedPoint(x, y, value))).ToArray();
@@ -327,13 +374,13 @@ public sealed class DashboardChartView : ContentControl
                 DataLabelsPaint = TextPaint(),
                 DataLabelsSize = LabelSize,
                 DataLabelsFormatter = point => DashboardFormatting.Number((decimal)point.Coordinate.TertiaryValue),
-                XToolTipLabelFormatter = point => fullDates[(int)point.Coordinate.SecondaryValue],
+                XToolTipLabelFormatter = point => days[(int)point.Coordinate.SecondaryValue],
                 YToolTipLabelFormatter = point => $"{trucks[(int)point.Coordinate.PrimaryValue]} · {DashboardFormatting.Number((decimal)point.Coordinate.TertiaryValue)}"
             }
         ];
     }
 
-    private void Configure(IChartView chart, string title, string subtitle, bool legend)
+    private void Configure(IChartView chart, string title, string subtitle, bool legend, double width)
     {
         chart.AnimationsSpeed = TimeSpan.Zero;
         chart.LegendPosition = legend ? LegendPosition.Bottom : LegendPosition.Hidden;
@@ -342,16 +389,26 @@ public sealed class DashboardChartView : ContentControl
         chart.TooltipTextSize = LabelSize;
         chart.TooltipTextPaint = TextPaint();
         chart.TooltipBackgroundPaint = new SolidColorPaint(Paper);
-        chart.Title = new DrawnLabelVisual
+        var heading = new DrawnLabelVisual
         {
             Label =
             {
                 Text = string.IsNullOrEmpty(subtitle) ? title : $"{title}\n{subtitle}",
                 TextSize = (float)FontSize, Paint = TextPaint(),
+                MaxWidth = TitleWidth(width),
                 Padding = new LiveChartsCore.Drawing.Padding(8)
             }
         };
+        chart.Title = heading;
+        if (chart is FrameworkElement element)
+            element.SizeChanged += (_, e) =>
+            {
+                if (e.WidthChanged)
+                    heading.Label.MaxWidth = TitleWidth(e.NewSize.Width);
+            };
     }
+
+    private static float TitleWidth(double width) => width > 0 ? (float)Math.Max(1, width - 24) : float.MaxValue;
 
     private Axis CategoryAxis(string[] labels, bool forceStep = false) => new()
     {

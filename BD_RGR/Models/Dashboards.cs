@@ -6,7 +6,7 @@ public sealed record DashboardOption(string? Value, string Label, bool Localized
 public sealed record DashboardLabel(string Text, string? Choice, bool Localized);
 public sealed record DashboardSeries(string? TitleKey, decimal?[] Values);
 public sealed record DashboardPlot(string TitleKey, string Kind, string UnitKey, DashboardLabel[] Labels,
-    DashboardSeries[] Series, string? Filter, string? CategoryKey = null)
+    DashboardSeries[] Series, string? Filter, string? CategoryKey = null, bool FullWidth = false, bool Horizontal = false)
 {
     public bool HasValues => Series.Any(series => series.Values.Any(value => value is not null)) &&
         (Kind != "donut" || Series[0].Values.Sum() > 0);
