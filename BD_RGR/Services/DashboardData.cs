@@ -21,7 +21,6 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
 
     private static readonly (DashboardScreen Screen, string[] Resources)[] Catalog =
     [
-        (new("overview", "DashboardSummary", "DashboardOverview", [], true), ["trip","cargo_transportation","repair","vehicle"]),
         (new("passengers", "DashboardPassengerGroup", "DashboardPassengers", ["route"], true), ["trip","route","passenger_vehicle"]),
         (new("routes", "DashboardPassengerGroup", "DashboardRoutes", ["route"], true), ["trip","route","passenger_vehicle"]),
         (new("freight", "DashboardFreightGroup", "DashboardFreight", ["truck","cargoType"], true), ["cargo_transportation","truck","transported_cargo","cargo","cargo_type"]),
@@ -63,8 +62,9 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
     private async Task<DashboardOption[]> OptionsFor(string screen, string filter, CancellationToken ct)
     {
         if (filter == "vehicle" && screen == "mileage")
-            return (await FleetRows([], ct)).Select(row => new DashboardOption(ResourceReader.Id(row.Id), row.Plate, false,
-                row.Garage, row.Category)).ToArray();
+            return (await api.AnalyticsAsync<VehicleOption>(session, "mileage", "options", null, null, [], ct))
+                .Select(row => new DashboardOption(ResourceReader.Id(row.Id), row.Label, false, row.GarageId, row.Category))
+                .ToArray();
 
         switch (filter)
         {
@@ -82,10 +82,9 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
 
     internal async Task<DashboardResult> LoadAsync(string name, DashboardRequest request, CancellationToken ct)
     {
-        var build = new Build(request);
+        var build = new Build(this, name, request);
         await (name switch
         {
-            "overview" => Overview(build, ct),
             "passengers" => Passenger(build, false, ct),
             "routes" => Passenger(build, true, ct),
             "freight" => Freight(build, ct),
@@ -106,8 +105,12 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
     private static string StatusTitle(string status) => "Enumvehiclestatus" + Array.IndexOf(Statuses, status);
     private static string CategoryTitle(string category) => VehicleTypes.FirstOrDefault(type => type.Category == category).Title
         ?? "DashboardUnknownCategory";
-    private static string Named(BusinessRow row) => $"{row.Text("number")} · {row.Text("name")}";
-    private static string OrId(IReadOnlyDictionary<int, string> names, int id) => names.GetValueOrDefault(id) ?? $"#{id}";
+    private sealed record VehicleOption(int Id, string Label, int GarageId, string Category);
+
+    private Task<T[]> ReadAsync<T>(string name, string part, DashboardRequest request,
+        IEnumerable<KeyValuePair<string, string?>> filters, CancellationToken ct) =>
+        api.AnalyticsAsync<T>(session, name, part, request.From, request.To, filters, ct);
+
     private static DateOnly Anchor(DateOnly date, string cadence) => cadence switch
     {
         "week" => date.AddDays(-(((int)date.DayOfWeek + 6) % 7)),
@@ -115,7 +118,7 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
         _ => date
     };
 
-    private sealed class Build(DashboardRequest request)
+    private sealed class Build(DashboardData source, string name, DashboardRequest request)
     {
         public DateOnly From => request.From!.Value;
         public DateOnly To => request.To!.Value;
@@ -125,13 +128,29 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
         public string? Vehicle { get; set; }
         public string? Value(string filter) => request.Values.GetValueOrDefault(filter);
 
-        public string[] Where(params (string Field, string Filter)[] fields) => fields
-            .Where(field => Value(field.Filter) is not null).Select(field => $"{field.Field}:eq:{Value(field.Filter)}").ToArray();
+        public Task<T[]> Read<T>(string part, CancellationToken ct, string? partFilter = null) =>
+            source.ReadAsync<T>(name, part, request, request.Values.Where(filter => filter.Key == partFilter || name switch
+            {
+                "trucks" => filter.Key != "grouping",
+                "mileage" => filter.Key != "vehicle",
+                _ => true
+            }), ct);
 
-        public string[] Period(string date, params (string Field, string Filter)[] fields) =>
-            [$"{date}:gte:{ResourceReader.BoundsDate(From)}", $"{date}:lte:{ResourceReader.BoundsDate(To)}", .. Where(fields)];
-
-        public DateOnly[] Days => Enumerable.Range(0, To.DayNumber - From.DayNumber + 1).Select(From.AddDays).ToArray();
+        public IEnumerable<DateOnly> Dates(string cadence)
+        {
+            var last = Anchor(To, cadence);
+            for (var date = Anchor(From, cadence); ; date = cadence switch
+            {
+                "month" => date.AddMonths(1),
+                "week" => date.AddDays(7),
+                _ => date.AddDays(1)
+            })
+            {
+                yield return date;
+                if (date == last)
+                    break;
+            }
+        }
 
         public void Card(string title, decimal? value, string unit = Count, string? target = null, string? filter = null, string? choice = null) =>
             Cards.Add(new(title, value, unit, target, filter, choice, null, null));
@@ -140,25 +159,31 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
             Tables.Add(new(title, headings.Select(key => new DashboardLabel(key, null, true)).ToArray(), rows.ToArray(), false));
 
         public void Chart(string title, string kind, string unit, IEnumerable<(DashboardLabel Label, decimal? Value)> items,
-            string? filter = null)
+            string? filter = null, string? categoryKey = null)
         {
             var values = items.ToArray();
             Charts.Add(new(title, kind, unit, values.Select(item => item.Label).ToArray(),
-                [new(null, values.Select(item => item.Value).ToArray())], filter));
+                [new(null, values.Select(item => item.Value).ToArray())], filter,
+                categoryKey ?? (filter switch
+                {
+                    "route" => "Route", "truck" => "Truck", "vehicle" => "Vehicle",
+                    "brigade" => "Brigade", "department" => "Department", _ => null
+                })));
         }
 
-        public void Trend(string title, string kind, string unit, IEnumerable<BusinessRow> rows, string cadence,
-            Func<BusinessRow, decimal> value)
+        public void Trend(string title, string kind, string unit, IEnumerable<(DateOnly Date, decimal Value)> rows, string cadence)
         {
-            var totals = rows.GroupBy(row => Anchor(row.Date("date"), cadence)).ToDictionary(group => group.Key, group => group.Sum(value));
-            var keys = totals.Count == 0 ? [] : Days.Select(date => Anchor(date, cadence)).Distinct().ToArray();
-            Chart(title, kind, unit, keys.Select(date => (Label(ResourceReader.BoundsDate(date)), (decimal?)totals.GetValueOrDefault(date))));
+            var totals = rows.ToDictionary(row => row.Date, row => row.Value);
+            var keys = totals.Count == 0 ? [] : Dates(cadence).ToArray();
+            Chart(title, kind, unit, keys.Select(date => (Label(ResourceReader.BoundsDate(date)), (decimal?)totals.GetValueOrDefault(date))),
+                categoryKey: cadence switch { "month" => "DashboardMonthAxis", "week" => "DashboardWeekAxis", _ => "FieldDate" });
         }
 
-        public void Matrix(string title, string kind, string[] axes, string[] series, Func<string, string> titleFor,
+        public void Matrix(string title, string kind, string categoryKey, string[] axes, string[] series, Func<string, string> titleFor,
             Func<string, string, decimal> count) =>
             Charts.Add(new(title, kind, Count, axes.Select(axis => Label(axis)).ToArray(),
-                series.Select(key => new DashboardSeries(titleFor(key), axes.Select(axis => (decimal?)count(axis, key)).ToArray())).ToArray(), null));
+                series.Select(key => new DashboardSeries(titleFor(key), axes.Select(axis => (decimal?)count(axis, key)).ToArray())).ToArray(),
+                null, categoryKey));
     }
 
     private static DashboardLabel Label(string text, int? id = null, bool localized = false) =>

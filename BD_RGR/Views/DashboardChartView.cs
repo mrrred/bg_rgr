@@ -37,6 +37,8 @@ public sealed class DashboardChartView : ContentControl
     ];
     private static readonly SKTypeface Typeface = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default;
     private DispatcherOperation? _update;
+    private int _heatOffset;
+    private int _heatColumnCount;
 
     public DashboardChartView()
     {
@@ -56,6 +58,7 @@ public sealed class DashboardChartView : ContentControl
     public DashboardPlot? Plot { get => (DashboardPlot?)GetValue(PlotProperty); set => SetValue(PlotProperty, value); }
     public DashboardTable? HeatTable { get => (DashboardTable?)GetValue(HeatTableProperty); set => SetValue(HeatTableProperty, value); }
     public string Scope { get => (string)GetValue(ScopeProperty); set => SetValue(ScopeProperty, value); }
+    public bool CanExport => Plot is { HasValues: true } || HeatTable is { IsEmpty: false };
     public event Action<string, string>? DrillRequested;
 
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -113,17 +116,10 @@ public sealed class DashboardChartView : ContentControl
 
     public void Export(Stream target, bool pdf)
     {
-        if (Plot is not { HasValues: true } plot)
+        if (!CanExport)
             return;
-        var width = Math.Max(660, (int)Math.Ceiling(ActualWidth));
-        var height = Math.Max(340, (int)Math.Ceiling(ActualHeight));
-        InMemorySkiaSharpChart imageChart;
-        if (plot.Kind == "donut")
-            imageChart = new SKPieChart { Width = width, Height = height, Background = Paper };
-        else
-            imageChart = new SKCartesianChart { Width = width, Height = height, Background = Paper };
-        ConfigurePlot((IChartView)imageChart, plot);
-        using var image = imageChart.GetImage();
+
+        using var image = Plot is { HasValues: true } plot ? RenderPlot(plot) : RenderHeat(HeatTable!);
         if (pdf)
             ChartPdf.Write(target, image);
         else
@@ -133,16 +129,52 @@ public sealed class DashboardChartView : ContentControl
         }
     }
 
+    private SKImage RenderPlot(DashboardPlot plot)
+    {
+        var width = Math.Max(660, (int)Math.Ceiling(ActualWidth));
+        var height = Math.Max(340, (int)Math.Ceiling(ActualHeight));
+        InMemorySkiaSharpChart imageChart;
+        if (plot.Kind == "donut")
+            imageChart = new SKPieChart { Width = width, Height = height, Background = Paper };
+        else
+            imageChart = new SKCartesianChart { Width = width, Height = height, Background = Paper };
+        ConfigurePlot((IChartView)imageChart, plot);
+        return imageChart.GetImage();
+    }
+
+    private SKImage RenderHeat(DashboardTable table)
+    {
+        var width = Math.Max(660, (int)Math.Ceiling(ActualWidth));
+        var dayCount = table.Columns.Length - 1;
+        var start = Math.Clamp(_heatOffset, 0, dayCount - 1);
+        var count = _heatColumnCount > 0 ? Math.Min(_heatColumnCount, dayCount - start) : HeatColumns(width, dayCount);
+        var chart = new SKCartesianChart
+        {
+            Width = width, Height = (int)Math.Ceiling(HeatHeight(table)), Background = Paper
+        };
+        var first = table.Columns[start + 1];
+        var last = table.Columns[start + count];
+        var subtitle = first.Localized ? Scope : DashboardFormatting.Label(first);
+        if (!first.Localized && count > 1)
+            subtitle += $" – {DashboardFormatting.Label(last)}";
+        Configure(chart, Translation.Current[table.TitleKey], subtitle, false);
+        ConfigureHeat(chart, table, start, count, HeatPeak(table));
+        return chart.GetImage();
+    }
+
     private void ConfigurePlot(IChartView chart, DashboardPlot plot)
     {
         var text = Translation.Current;
         var unit = text[plot.UnitKey];
-        Configure(chart, text[plot.TitleKey], string.IsNullOrEmpty(Scope) ? unit : $"{Scope} · {unit}",
+        var subtitle = plot.Kind == "donut" ? (Scope.Length > 0 ? $"{Scope} · {unit}" : unit) : Scope;
+        Configure(chart, text[plot.TitleKey], subtitle,
             plot.Kind == "donut" || plot.Series.Length > 1);
         if (chart is ICartesianChartView cartesian)
         {
             var labels = plot.Labels.Select(label => DashboardFormatting.Label(label, shortDate: true)).ToArray();
             var axis = CategoryAxis(labels.Select(label => Shorten(label, 15)).ToArray());
+            if (plot.CategoryKey is { } category)
+                NameAxis(axis, text[category]);
             var longLabels = labels.Any(label => label.Length > 10);
             axis.LabelsRotation = labels.Length > 8 || (labels.Length >= 4 && longLabels) ? -35 : 0;
             if (axis.LabelsRotation != 0 && longLabels)
@@ -152,11 +184,12 @@ public sealed class DashboardChartView : ContentControl
             cartesian.XAxes = [axis];
             cartesian.YAxes =
             [
-                new Axis
+                NameAxis(new Axis
                 {
                     TextSize = LabelSize, LabelsPaint = TextPaint(), SeparatorsPaint = new SolidColorPaint(GridColor),
+                    MinStep = plot.UnitKey == "DashboardCountUnit" ? 1 : 0,
                     Labeler = value => DashboardFormatting.Number((decimal)value)
-                }
+                }, unit)
             ];
             chart.Series = plot.Series.Select((series, index) => CartesianSeries(plot, series, index, labels, unit)).ToArray();
         }
@@ -216,12 +249,12 @@ public sealed class DashboardChartView : ContentControl
         var chart = new CartesianChart
         {
             Background = Background,
-            Height = Math.Max(200, 95 + table.Rows.Length * Math.Max(26, FontSize + 10))
+            Height = HeatHeight(table)
         };
         Configure(chart, Translation.Current[table.TitleKey], "", false);
 
         var dayCount = table.Columns.Length - 1;
-        var peak = Math.Max(1, table.Rows.SelectMany(row => row.Skip(1)).Max(value => Convert.ToDouble(value)));
+        var peak = HeatPeak(table);
         var scroll = new ScrollBar { Orientation = Orientation.Horizontal, SmallChange = 1, Visibility = Visibility.Collapsed };
         var panel = new DockPanel();
         DockPanel.SetDock(scroll, Dock.Bottom);
@@ -235,14 +268,21 @@ public sealed class DashboardChartView : ContentControl
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         });
 
+        _heatOffset = _heatColumnCount = 0;
         var visibleDays = 0;
-        void Refresh() => ConfigureHeat(chart, table, (int)scroll.Value, visibleDays, peak);
+        void Refresh()
+        {
+            if (!ReferenceEquals(Content, panel))
+                return;
+            _heatOffset = (int)scroll.Value;
+            _heatColumnCount = visibleDays;
+            ConfigureHeat(chart, table, _heatOffset, visibleDays, peak);
+        }
 
         scroll.ValueChanged += (_, _) => Refresh();
         chart.SizeChanged += (_, e) =>
         {
-            var fittingDays = (int)((e.NewSize.Width - 105) / Math.Max(39, FontSize * 3));
-            var count = Math.Clamp(fittingDays, 1, dayCount);
+            var count = HeatColumns(e.NewSize.Width, dayCount);
             if (count == visibleDays)
                 return;
             visibleDays = count;
@@ -254,7 +294,15 @@ public sealed class DashboardChartView : ContentControl
         return panel;
     }
 
-    private void ConfigureHeat(CartesianChart chart, DashboardTable table, int start, int count, double peak)
+    private double HeatHeight(DashboardTable table) => Math.Max(200, 95 + table.Rows.Length * Math.Max(26, FontSize + 10));
+
+    private int HeatColumns(double width, int dayCount) =>
+        Math.Clamp((int)((width - 105) / Math.Max(39, FontSize * 3)), 1, dayCount);
+
+    private static double HeatPeak(DashboardTable table) =>
+        Math.Max(1, table.Rows.SelectMany(row => row.Skip(1)).Max(value => Convert.ToDouble(value)));
+
+    private void ConfigureHeat(ICartesianChartView chart, DashboardTable table, int start, int count, double peak)
     {
         var days = table.Columns.Skip(start + 1).Take(count)
             .Select(label => DashboardFormatting.Label(label, shortDate: true)).ToArray();
@@ -262,8 +310,9 @@ public sealed class DashboardChartView : ContentControl
         var trucks = table.Rows.Select(row => row[0]?.ToString() ?? "").ToArray();
         var points = table.Rows.SelectMany((row, y) => row.Skip(start + 1).Take(count).Select((value, x) =>
             new WeightedPoint(x, y, Convert.ToDouble(value)))).ToArray();
-        chart.XAxes = [CategoryAxis(days, true)];
-        var truckAxis = CategoryAxis(trucks, true);
+        var dateKey = table.Columns[1].Localized ? "DashboardWeekdayAxis" : "FieldDate";
+        chart.XAxes = [NameAxis(CategoryAxis(days, true), Translation.Current[dateKey])];
+        var truckAxis = NameAxis(CategoryAxis(trucks, true), Translation.Current["Truck"]);
         truckAxis.IsInverted = true;
         chart.YAxes = [truckAxis];
         chart.Series =
@@ -309,6 +358,14 @@ public sealed class DashboardChartView : ContentControl
         Labels = labels, TextSize = LabelSize, LabelsPaint = TextPaint(),
         MinStep = 1, ForceStepToMin = forceStep, ShowSeparatorLines = false
     };
+
+    private Axis NameAxis(Axis axis, string name)
+    {
+        axis.Name = name;
+        axis.NamePaint = TextPaint();
+        axis.NameTextSize = LabelSize;
+        return axis;
+    }
 
     private double LabelSize => Math.Max(11, FontSize - 2);
     private SKColor Paper => BrushColor(Background, SKColors.White);

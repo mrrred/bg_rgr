@@ -8,7 +8,7 @@ public sealed record DashboardCard(string TitleKey, decimal? Value, string? Unit
 public sealed record DashboardLabel(string Text, string? Choice, bool Localized);
 public sealed record DashboardSeries(string? TitleKey, decimal?[] Values);
 public sealed record DashboardPlot(string TitleKey, string Kind, string UnitKey, DashboardLabel[] Labels,
-    DashboardSeries[] Series, string? Filter)
+    DashboardSeries[] Series, string? Filter, string? CategoryKey = null)
 {
     public bool HasValues => Series.Any(series => series.Values.Any(value => value is not null)) &&
         (Kind != "donut" || Series[0].Values.Sum() > 0);

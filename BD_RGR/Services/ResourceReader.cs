@@ -6,7 +6,7 @@ namespace BD_RGR.Services;
 internal sealed class ResourceReader(AuthApiClient api, Session session)
 {
     public async Task<BusinessRow[]> AllAsync(string resource, string fields, CancellationToken ct, params string[] filters) =>
-        (await api.ReadAsync(session, resource, fields, filters, null, null, false, null, ct)).Rows;
+        (await api.ReadAsync(session, resource, fields, filters, null, null, false, ct)).Rows;
 
     public async Task<BusinessRow[]> MatchingAsync(string resource, string fields, string field, IEnumerable<int> ids,
         CancellationToken ct, params string[] filters)
@@ -22,11 +22,7 @@ internal sealed class ResourceReader(AuthApiClient api, Session session)
 
     public Task<BusinessPage> PageAsync(string resource, string fields, int limit, CancellationToken ct,
         string[]? filters = null, string? sort = null, bool descending = false) =>
-        api.ReadAsync(session, resource, fields, filters ?? [], limit, sort, descending, null, ct);
-
-    public async Task<BusinessRow[]> RepresentativesAsync(string resource, string fields, string sort, string group,
-        bool descending, CancellationToken ct, params string[] filters) =>
-        (await api.ReadAsync(session, resource, fields, filters, null, sort, descending, group, ct)).Rows;
+        api.ReadAsync(session, resource, fields, filters ?? [], limit, sort, descending, ct);
 
     internal static string BoundsDate(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     internal static string Id(int value) => value.ToString(CultureInfo.InvariantCulture);

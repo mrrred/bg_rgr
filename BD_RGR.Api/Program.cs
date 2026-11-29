@@ -1,4 +1,5 @@
 using System.Net;
+using BD_RGR.Api.Analytics;
 using BD_RGR.Api.Auth;
 using BD_RGR.Api.Data;
 using BD_RGR.Api.Reports;
@@ -22,11 +23,13 @@ builder.Services.AddSingleton<IPasswordHasher<string>, PasswordHasher<string>>()
 builder.Services.AddSingleton<AuthEndpoints>();
 builder.Services.AddSingleton<BusinessDatabase>();
 builder.Services.AddSingleton<DataEndpoints>();
+builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ReportingDatabase>();
 
 var app = builder.Build();
 app.MapAuthEndpoints();
 app.MapDataEndpoints();
+app.MapAnalytics();
 app.MapSelectQueries();
 await app.RunAsync();
 

@@ -34,15 +34,13 @@ public sealed partial class AuthApiClient
             + (selected is null ? "" : $"&selected={Uri.EscapeDataString(selected)}"), cancellationToken);
 
     internal Task<BusinessPage> ReadAsync(Session session, string resource, string fields, string[] filters,
-        int? limit, string? sort, bool descending, string? latestBy, CancellationToken cancellationToken)
+        int? limit, string? sort, bool descending, CancellationToken cancellationToken)
     {
         var url = $"tables/{resource}?labels=false&fields={Uri.EscapeDataString(fields)}";
         if (limit is { } size)
             url += FormattableString.Invariant($"&limit={size}");
         if (sort is not null)
             url += $"&sort={Uri.EscapeDataString(sort)}&desc={descending}";
-        if (latestBy is not null)
-            url += $"&latestBy={Uri.EscapeDataString(latestBy)}";
         foreach (var filter in filters)
             url += $"&filter={Uri.EscapeDataString(filter)}";
         return GetAsync<BusinessPage>(session, url, cancellationToken);

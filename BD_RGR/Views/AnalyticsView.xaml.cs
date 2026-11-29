@@ -46,7 +46,7 @@ public partial class AnalyticsView : UserControl
 
         var position = FilterBar.Children.IndexOf(ApplyButton);
         var template = (DataTemplate)FindResource("DashboardFilterField");
-        foreach (var filter in Model?.Filters ?? [])
+        foreach (var filter in Model?.GlobalFilters ?? [])
         {
             FilterBar.Children.Insert(position++, new ContentPresenter
             {
@@ -81,13 +81,13 @@ public partial class AnalyticsView : UserControl
 
     private void Export_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: DashboardChartView { Plot.HasValues: true } chart } || Model is not { } model)
+        if (sender is not Button { Tag: DashboardChartView { CanExport: true } chart } || Model is not { } model)
             return;
         var text = Translation.Current;
         var dialog = new SaveFileDialog
         {
             Title = text["ExportChart"], Filter = $"{text["PngFile"]} (*.png)|*.png|{text["PdfFile"]} (*.pdf)|*.pdf",
-            AddExtension = true, FileName = text["AnalyticsFileName"]
+            AddExtension = true, FileName = text[chart.HeatTable is null ? "AnalyticsFileName" : "HeatMapFileName"]
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true)
             return;

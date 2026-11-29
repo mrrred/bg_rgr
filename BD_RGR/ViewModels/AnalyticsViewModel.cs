@@ -64,6 +64,11 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
     public DashboardGroup[] Groups => _groups;
     public bool HasGroups => _groups.Length > 0;
     public DashboardFilter[] Filters => _filters;
+    public DashboardFilter? HeatFilter => Filters.FirstOrDefault(filter => filter.Name == "grouping");
+    public DashboardFilter? MileageFilter => _current?.Link.Screen.Name == "mileage"
+        ? Filters.FirstOrDefault(filter => filter.Name == "vehicle")
+        : null;
+    public IEnumerable<DashboardFilter> GlobalFilters => Filters.Where(filter => filter != HeatFilter && filter != MileageFilter);
     public bool HasScreen => _current is not null;
     public bool HasPeriod => _current?.Link.Screen.HasPeriod == true;
     public string ScreenTitle => _current?.Link.Title ?? "";
@@ -75,6 +80,8 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
 
     public DashboardCardItem[] Cards => _current?.Result?.Cards.Select(card => new DashboardCardItem(card,
         card.Target is { } target && _screens.ContainsKey(target) ? new Command(() => OpenCard(card)) : null)).ToArray() ?? [];
+    public DashboardCardItem[] SummaryCards => MileageFilter is null ? Cards : [];
+    public DashboardCardItem[] MileageCards => MileageFilter is null ? [] : Cards;
     public DashboardPlot[] Charts => _current?.Result?.Charts ?? [];
     public DashboardTable[] Tables => _current?.Result?.Tables ?? [];
     public IEnumerable<DashboardTable> HeatTables => Tables.Where(table => table.Heat);
@@ -335,6 +342,8 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
             }).ToArray();
             UpdateVehicles(request.Values.GetValueOrDefault("vehicle"));
             Notify(nameof(Filters));
+            Notify(nameof(HeatFilter));
+            Notify(nameof(MileageFilter));
         }
         finally
         {
@@ -378,6 +387,8 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
     private void ResultChanged()
     {
         Notify(nameof(Cards));
+        Notify(nameof(SummaryCards));
+        Notify(nameof(MileageCards));
         Notify(nameof(Charts));
         Notify(nameof(Tables));
         Notify(nameof(HeatTables));
