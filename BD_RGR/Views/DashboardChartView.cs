@@ -25,7 +25,17 @@ namespace BD_RGR.Views;
 
 public sealed class DashboardChartView : ContentControl
 {
+    private const float DonutInnerRadius = 58;
     private sealed record Slice(int Index, double Value);
+
+    private sealed class DonutLabel(float verticalOffset) : DrawnLabelVisual
+    {
+        protected override void Measure(Chart chart)
+        {
+            Label.X = chart.DrawMarginLocation.X + chart.DrawMarginSize.Width / 2;
+            Label.Y = chart.DrawMarginLocation.Y + chart.DrawMarginSize.Height / 2 + verticalOffset;
+        }
+    }
 
     public static readonly DependencyProperty PlotProperty = Register<DashboardPlot>(nameof(Plot));
     public static readonly DependencyProperty HeatMapProperty = Register<DashboardHeatMap>(nameof(HeatMap));
@@ -36,6 +46,7 @@ public sealed class DashboardChartView : ContentControl
         Register<Brush>("ChartThird"), Register<Brush>("ChartFourth")
     ];
     private static readonly SKTypeface Typeface = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default;
+    private static readonly SKTypeface BoldTypeface = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold) ?? Typeface;
     private DispatcherOperation? _update;
     private int _heatOffset;
     private int _heatColumnCount;
@@ -86,9 +97,15 @@ public sealed class DashboardChartView : ContentControl
         {
             ContentControl control = plot.Kind == "donut" ? new PieChart() : new CartesianChart();
             control.Background = Background;
-            control.Height = PlotHeight(plot);
+            control.Height = PlotHeight(plot, ActualWidth);
             var chart = (IChartView)control;
             ConfigurePlot(chart, plot, ActualWidth);
+            if (plot.Kind == "donut")
+                control.SizeChanged += (_, e) =>
+                {
+                    if (e.WidthChanged)
+                        control.Height = PlotHeight(plot, e.NewSize.Width);
+                };
             if (plot.Horizontal && control is CartesianChart rows && rows.YAxes.Single() is Axis categories)
             {
                 var labels = plot.Labels.Select(DashboardFormatting.Label).ToArray();
@@ -142,7 +159,7 @@ public sealed class DashboardChartView : ContentControl
     private SKImage RenderPlot(DashboardPlot plot)
     {
         var width = Math.Max(660, (int)Math.Ceiling(ActualWidth));
-        var height = Math.Max(340, (int)Math.Ceiling(PlotHeight(plot)));
+        var height = Math.Max(340, (int)Math.Ceiling(PlotHeight(plot, width)));
         InMemorySkiaSharpChart imageChart;
         if (plot.Kind == "donut")
             imageChart = new SKPieChart { Width = width, Height = height, Background = Paper };
@@ -207,25 +224,58 @@ public sealed class DashboardChartView : ContentControl
         }
         else
         {
+            var slices = plot.Labels.Select((label, index) => (label, index, value: plot.Series[0].Values[index] ?? 0))
+                .Where(slice => slice.value > 0).ToArray();
             // Group all slices at X = 0 and retain the original label index for click-through.
-            chart.Series = plot.Labels.Select((label, index) => (label, index, value: plot.Series[0].Values[index] ?? 0))
-                .Where(slice => slice.value > 0)
-                .Select(slice =>
+            chart.Series = slices.Select(slice =>
+            {
+                var label = DashboardFormatting.Label(slice.label);
+                var value = DashboardFormatting.Number(slice.value);
+                return new PieSeries<Slice>
                 {
-                    var label = DashboardFormatting.Label(slice.label);
-                    var value = DashboardFormatting.Number(slice.value);
-                    return new PieSeries<Slice>
-                    {
-                        Name = $"{Shorten(label, 20)} · {value}",
-                        Values = [new Slice(slice.index, (double)slice.value)],
-                        Mapping = (point, _) => new Coordinate(0, point.Value),
-                        Fill = new SolidColorPaint(Accent(slice.index)),
-                        InnerRadius = 42,
-                        HoverPushout = 4,
-                        ToolTipLabelFormatter = _ => $"{label} · {value} {unit}"
-                    };
-                }).ToArray();
+                    Name = $"{Shorten(label, 20)} · {value}",
+                    Values = [new Slice(slice.index, (double)slice.value)],
+                    Mapping = (point, _) => new Coordinate(0, point.Value),
+                    Fill = new SolidColorPaint(Accent(slice.index)),
+                    InnerRadius = DonutInnerRadius,
+                    HoverPushout = 4,
+                    ToolTipLabelFormatter = _ => $"{label} · {value} {unit}"
+                };
+            }).ToArray();
+            AddDonutTotal(chart, slices.Sum(slice => slice.value), unit);
         }
+    }
+
+    private void AddDonutTotal(IChartView chart, decimal total, string unit)
+    {
+        var value = DashboardFormatting.Number(total);
+        var valueSize = DonutTextSize(value, BoldTypeface, (float)FontSize * 1.85f);
+        var unitSize = DonutTextSize(unit, Typeface, (float)LabelSize);
+        const float gap = 3;
+        chart.VisualElements =
+        [
+            CreateDonutLabel(value, BoldTypeface, valueSize, -(unitSize + gap) / 2),
+            CreateDonutLabel(unit, Typeface, unitSize, (valueSize + gap) / 2)
+        ];
+    }
+
+    private DonutLabel CreateDonutLabel(string text, SKTypeface typeface, float size, float offset) => new(offset)
+    {
+        AnimationSpeed = TimeSpan.Zero,
+        Label =
+        {
+            Text = text,
+            TextSize = size,
+            Paint = new SolidColorPaint(BrushColor(Foreground, SKColors.Black)) { SKTypeface = typeface },
+            HorizontalAlign = Align.Middle,
+            VerticalAlign = Align.Middle
+        }
+    };
+
+    private static float DonutTextSize(string text, SKTypeface typeface, float size)
+    {
+        using var font = new SKFont(typeface, size);
+        return size * Math.Min(1, DonutInnerRadius * 1.6f / Math.Max(1, font.MeasureText(text)));
     }
 
     private ISeries CartesianSeries(DashboardPlot plot, DashboardSeries series, int index, string[] labels, string unit)
@@ -266,9 +316,20 @@ public sealed class DashboardChartView : ContentControl
         };
     }
 
-    private double PlotHeight(DashboardPlot plot) => plot.Horizontal
-        ? Math.Max(320, 135 + plot.Labels.Length * Math.Max(LabelSize * 2 + 8, plot.Kind == "group" ? 54 : 32))
-        : 320;
+    private double PlotHeight(DashboardPlot plot, double width)
+    {
+        if (plot.Kind == "donut")
+        {
+            var sliceCount = plot.Series[0].Values.Count(value => value > 0);
+            var legendColumns = Math.Max(1, (int)((width - 30) / (LabelSize * 8 + 96)));
+            var legendRows = (sliceCount + legendColumns - 1) / legendColumns;
+            var legendHeight = legendRows * (LabelSize * 3 + 16);
+            return Math.Max(320, 2 * DonutInnerRadius + 28 + FontSize * 4 + legendHeight);
+        }
+        return plot.Horizontal
+            ? Math.Max(320, 135 + plot.Labels.Length * Math.Max(LabelSize * 2 + 8, plot.Kind == "group" ? 54 : 32))
+            : 320;
+    }
 
     private string[] RowLabels(string[] labels, double chartWidth)
     {

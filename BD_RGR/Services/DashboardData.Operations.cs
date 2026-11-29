@@ -24,7 +24,7 @@ internal sealed partial class DashboardData
 
         var totals = statuses.Result.ToDictionary(row => row.Status, row => row.Count);
         var garageCounts = garages.Result.ToDictionary(row => (row.Label, row.Status), row => row.Count);
-        b.Chart("DashboardStatusChart", "donut", Count, Statuses.Select(status =>
+        b.Chart("DashboardStatusChart", "donut", "DashboardVehicleUnit", Statuses.Select(status =>
             (new DashboardLabel(StatusTitle(status), status, true), (decimal?)totals.GetValueOrDefault(status))), "status");
         b.Matrix("DashboardGarageStack", "stack", "Garage",
             garages.Result.Select(row => row.Label).Distinct().Select(label => Label(label)).ToArray(),
