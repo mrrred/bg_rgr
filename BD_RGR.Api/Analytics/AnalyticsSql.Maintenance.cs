@@ -4,15 +4,11 @@ internal static partial class AnalyticsSql
 {
     private const string RepairFilter = """
         WITH repairs AS (
-            SELECT id, date, cost, vehicle_id FROM public.repair
+            SELECT date, cost, vehicle_id FROM public.repair
             WHERE date BETWEEN @from AND @to
               AND (@vehicle IS NULL OR vehicle_id = @vehicle)
               AND (@brigade IS NULL OR brigade_id = @brigade)
         )
-        """;
-
-    private const string RepairSummary = RepairFilter + """
-        SELECT count(*) AS repairs, coalesce(sum(cost), 0) AS cost, avg(cost) AS average FROM repairs
         """;
 
     private const string RepairMonths = RepairFilter + """
@@ -40,12 +36,6 @@ internal static partial class AnalyticsSql
         )
         """;
 
-    private const string TeamSummary = TeamFilter + """
-        SELECT count(*) AS repairs, count(DISTINCT brigade_id) AS brigades,
-               (SELECT count(*) FROM operations) AS operations
-        FROM repairs
-        """;
-
     private const string RepairBrigades = TeamFilter + """
         SELECT r.brigade_id AS id, coalesce(nullif(concat_ws(' · ', b.number, b.name), ''), '#' || r.brigade_id) AS label,
                count(*) AS repairs, sum(r.work_volume) AS volume
@@ -66,10 +56,6 @@ internal static partial class AnalyticsSql
             WHERE date BETWEEN @from AND @to AND (@department IS NULL OR department_id = @department)
               AND (@event IS NULL OR hr_event_type = CAST(@event AS public.hr_event_type))
         )
-        """;
-
-    private const string StaffSummary = StaffFilter + """
-        SELECT hr_event_type::text AS event, count(*) AS count FROM records GROUP BY hr_event_type ORDER BY hr_event_type
         """;
 
     private const string StaffMonths = StaffFilter + """

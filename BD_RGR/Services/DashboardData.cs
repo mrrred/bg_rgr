@@ -96,15 +96,13 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
             "staff" => Staff(build, ct),
             _ => throw new AuthApiException("RowNotFound")
         });
-        return new(DateTimeOffset.UtcNow, build.Cards.ToArray(), build.Charts.ToArray(), build.Tables.ToArray(), build.Vehicle);
+        return new(DateTimeOffset.UtcNow, build.Charts.ToArray(), build.HeatMap, build.Vehicle);
     }
 
     private static DashboardOption Option(string value, string label, bool localized = false) =>
         new(value, label, localized, null, null);
 
     private static string StatusTitle(string status) => "Enumvehiclestatus" + Array.IndexOf(Statuses, status);
-    private static string CategoryTitle(string category) => VehicleTypes.FirstOrDefault(type => type.Category == category).Title
-        ?? "DashboardUnknownCategory";
     private sealed record VehicleOption(int Id, string Label, int GarageId, string Category);
 
     private Task<T[]> ReadAsync<T>(string name, string part, DashboardRequest request,
@@ -122,9 +120,8 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
     {
         public DateOnly From => request.From!.Value;
         public DateOnly To => request.To!.Value;
-        public List<DashboardCard> Cards { get; } = [];
         public List<DashboardPlot> Charts { get; } = [];
-        public List<DashboardTable> Tables { get; } = [];
+        public DashboardHeatMap? HeatMap { get; set; }
         public string? Vehicle { get; set; }
         public string? Value(string filter) => request.Values.GetValueOrDefault(filter);
 
@@ -151,12 +148,6 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
                     break;
             }
         }
-
-        public void Card(string title, decimal? value, string unit = Count, string? target = null, string? filter = null, string? choice = null) =>
-            Cards.Add(new(title, value, unit, target, filter, choice, null, null));
-
-        public void Table(string title, string[] headings, IEnumerable<object?[]> rows) =>
-            Tables.Add(new(title, headings.Select(key => new DashboardLabel(key, null, true)).ToArray(), rows.ToArray(), false));
 
         public void Chart(string title, string kind, string unit, IEnumerable<(DashboardLabel Label, decimal? Value)> items,
             string? filter = null, string? categoryKey = null)

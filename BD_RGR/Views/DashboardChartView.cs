@@ -28,7 +28,7 @@ public sealed class DashboardChartView : ContentControl
     private sealed record Slice(int Index, double Value);
 
     public static readonly DependencyProperty PlotProperty = Register<DashboardPlot>(nameof(Plot));
-    public static readonly DependencyProperty HeatTableProperty = Register<DashboardTable>(nameof(HeatTable));
+    public static readonly DependencyProperty HeatMapProperty = Register<DashboardHeatMap>(nameof(HeatMap));
     public static readonly DependencyProperty ScopeProperty = Register(nameof(Scope), "");
     private static readonly DependencyProperty[] Accents =
     [
@@ -56,9 +56,9 @@ public sealed class DashboardChartView : ContentControl
     }
 
     public DashboardPlot? Plot { get => (DashboardPlot?)GetValue(PlotProperty); set => SetValue(PlotProperty, value); }
-    public DashboardTable? HeatTable { get => (DashboardTable?)GetValue(HeatTableProperty); set => SetValue(HeatTableProperty, value); }
+    public DashboardHeatMap? HeatMap { get => (DashboardHeatMap?)GetValue(HeatMapProperty); set => SetValue(HeatMapProperty, value); }
     public string Scope { get => (string)GetValue(ScopeProperty); set => SetValue(ScopeProperty, value); }
-    public bool CanExport => Plot is { HasValues: true } || HeatTable is { IsEmpty: false };
+    public bool CanExport => Plot is { HasValues: true } || HeatMap is { IsEmpty: false };
     public event Action<string, string>? DrillRequested;
 
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -91,14 +91,14 @@ public sealed class DashboardChartView : ContentControl
             chart.DataPointerDown += PointClicked;
             Content = control;
         }
-        else if (HeatTable is { IsEmpty: false } heat)
+        else if (HeatMap is { IsEmpty: false } heat)
         {
             Content = BuildHeatChart(heat);
         }
         else
         {
             var empty = new StackPanel { Margin = new Thickness(8) };
-            if ((Plot?.TitleKey ?? HeatTable?.TitleKey) is { } title)
+            if ((Plot?.TitleKey ?? HeatMap?.TitleKey) is { } title)
                 empty.Children.Add(new TextBlock { Text = Translation.Current[title], FontWeight = FontWeights.SemiBold });
             empty.Children.Add(new TextBlock { Text = Translation.Current["AnalyticsEmpty"], TextWrapping = TextWrapping.Wrap });
             Content = empty;
@@ -119,7 +119,7 @@ public sealed class DashboardChartView : ContentControl
         if (!CanExport)
             return;
 
-        using var image = Plot is { HasValues: true } plot ? RenderPlot(plot) : RenderHeat(HeatTable!);
+        using var image = Plot is { HasValues: true } plot ? RenderPlot(plot) : RenderHeat(HeatMap!);
         if (pdf)
             ChartPdf.Write(target, image);
         else
@@ -142,18 +142,18 @@ public sealed class DashboardChartView : ContentControl
         return imageChart.GetImage();
     }
 
-    private SKImage RenderHeat(DashboardTable table)
+    private SKImage RenderHeat(DashboardHeatMap table)
     {
         var width = Math.Max(660, (int)Math.Ceiling(ActualWidth));
-        var dayCount = table.Columns.Length - 1;
+        var dayCount = table.Columns.Length;
         var start = Math.Clamp(_heatOffset, 0, dayCount - 1);
         var count = _heatColumnCount > 0 ? Math.Min(_heatColumnCount, dayCount - start) : HeatColumns(width, dayCount);
         var chart = new SKCartesianChart
         {
             Width = width, Height = (int)Math.Ceiling(HeatHeight(table)), Background = Paper
         };
-        var first = table.Columns[start + 1];
-        var last = table.Columns[start + count];
+        var first = table.Columns[start];
+        var last = table.Columns[start + count - 1];
         var subtitle = first.Localized ? Scope : DashboardFormatting.Label(first);
         if (!first.Localized && count > 1)
             subtitle += $" – {DashboardFormatting.Label(last)}";
@@ -244,7 +244,7 @@ public sealed class DashboardChartView : ContentControl
         };
     }
 
-    private FrameworkElement BuildHeatChart(DashboardTable table)
+    private FrameworkElement BuildHeatChart(DashboardHeatMap table)
     {
         var chart = new CartesianChart
         {
@@ -253,7 +253,7 @@ public sealed class DashboardChartView : ContentControl
         };
         Configure(chart, Translation.Current[table.TitleKey], "", false);
 
-        var dayCount = table.Columns.Length - 1;
+        var dayCount = table.Columns.Length;
         var peak = HeatPeak(table);
         var scroll = new ScrollBar { Orientation = Orientation.Horizontal, SmallChange = 1, Visibility = Visibility.Collapsed };
         var panel = new DockPanel();
@@ -294,23 +294,23 @@ public sealed class DashboardChartView : ContentControl
         return panel;
     }
 
-    private double HeatHeight(DashboardTable table) => Math.Max(200, 95 + table.Rows.Length * Math.Max(26, FontSize + 10));
+    private double HeatHeight(DashboardHeatMap table) => Math.Max(200, 95 + table.Rows.Length * Math.Max(26, FontSize + 10));
 
     private int HeatColumns(double width, int dayCount) =>
         Math.Clamp((int)((width - 105) / Math.Max(39, FontSize * 3)), 1, dayCount);
 
-    private static double HeatPeak(DashboardTable table) =>
-        Math.Max(1, table.Rows.SelectMany(row => row.Skip(1)).Max(value => Convert.ToDouble(value)));
+    private static double HeatPeak(DashboardHeatMap table) =>
+        Math.Max(1, table.Rows.SelectMany(row => row.Values).Max());
 
-    private void ConfigureHeat(ICartesianChartView chart, DashboardTable table, int start, int count, double peak)
+    private void ConfigureHeat(ICartesianChartView chart, DashboardHeatMap table, int start, int count, double peak)
     {
-        var days = table.Columns.Skip(start + 1).Take(count)
+        var days = table.Columns.Skip(start).Take(count)
             .Select(label => DashboardFormatting.Label(label, shortDate: true)).ToArray();
-        var fullDates = table.Columns.Skip(start + 1).Take(count).Select(label => DashboardFormatting.Label(label)).ToArray();
-        var trucks = table.Rows.Select(row => row[0]?.ToString() ?? "").ToArray();
-        var points = table.Rows.SelectMany((row, y) => row.Skip(start + 1).Take(count).Select((value, x) =>
-            new WeightedPoint(x, y, Convert.ToDouble(value)))).ToArray();
-        var dateKey = table.Columns[1].Localized ? "DashboardWeekdayAxis" : "FieldDate";
+        var fullDates = table.Columns.Skip(start).Take(count).Select(label => DashboardFormatting.Label(label)).ToArray();
+        var trucks = table.Rows.Select(row => row.Label).ToArray();
+        var points = table.Rows.SelectMany((row, y) => row.Values.Skip(start).Take(count).Select((value, x) =>
+            new WeightedPoint(x, y, value))).ToArray();
+        var dateKey = table.Columns[0].Localized ? "DashboardWeekdayAxis" : "FieldDate";
         chart.XAxes = [NameAxis(CategoryAxis(days, true), Translation.Current[dateKey])];
         var truckAxis = NameAxis(CategoryAxis(trucks, true), Translation.Current["Truck"]);
         truckAxis.IsInverted = true;

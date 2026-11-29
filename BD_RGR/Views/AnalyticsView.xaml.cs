@@ -44,7 +44,7 @@ public partial class AnalyticsView : UserControl
         foreach (var field in fields)
             FilterBar.Children.Remove(field);
 
-        var position = FilterBar.Children.IndexOf(ApplyButton);
+        var position = FilterBar.Children.IndexOf(ResetButton);
         var template = (DataTemplate)FindResource("DashboardFilterField");
         foreach (var filter in Model?.GlobalFilters ?? [])
         {
@@ -61,23 +61,13 @@ public partial class AnalyticsView : UserControl
             ChartPanels.Tag = e.NewSize.Width >= 1010 ? 2 : 1;
     }
 
-    private async void Apply_Click(object sender, RoutedEventArgs e)
-    {
-        if (Model is { } model)
-            await model.ApplyAsync();
-    }
-
     private async void Reset_Click(object sender, RoutedEventArgs e)
     {
         if (Model is { } model)
             await model.ResetAsync();
     }
 
-    private async void Chart_DrillRequested(string filter, string choice)
-    {
-        if (Model is { } model)
-            await model.DrillAsync(filter, choice);
-    }
+    private void Chart_DrillRequested(string filter, string choice) => Model?.Drill(filter, choice);
 
     private void Export_Click(object sender, RoutedEventArgs e)
     {
@@ -87,7 +77,7 @@ public partial class AnalyticsView : UserControl
         var dialog = new SaveFileDialog
         {
             Title = text["ExportChart"], Filter = $"{text["PngFile"]} (*.png)|*.png|{text["PdfFile"]} (*.pdf)|*.pdf",
-            AddExtension = true, FileName = text[chart.HeatTable is null ? "AnalyticsFileName" : "HeatMapFileName"]
+            AddExtension = true, FileName = text[chart.HeatMap is null ? "AnalyticsFileName" : "HeatMapFileName"]
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true)
             return;

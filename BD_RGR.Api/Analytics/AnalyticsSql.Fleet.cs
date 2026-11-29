@@ -33,13 +33,6 @@ internal static partial class AnalyticsSql
         GROUP BY s."garageId", g.number, g.name, s.status ORDER BY label, s.status
         """;
 
-    private const string FleetVehicles = FleetFilter + """
-        SELECT s.id, s.label, coalesce(nullif(concat_ws(' · ', g.number, g.name), ''), '#' || s."garageId") AS garage,
-               s.category, s.status::text AS status
-        FROM scoped s LEFT JOIN public.garage g ON g.id = s."garageId"
-        ORDER BY s.label, s.id LIMIT 100
-        """;
-
     private const string MileageFilter = "WITH candidates AS (" + VehicleCategories + """
         ), scoped AS (
             SELECT * FROM candidates WHERE @category IS NULL OR category = @category
@@ -57,13 +50,13 @@ internal static partial class AnalyticsSql
         """;
 
     // The per-vehicle date constraint also supports index scans in both directions.
-    private const string MileageBounds = """
+    private const string MileageRanking = MileageFilter + """
         , bounds AS (
             SELECT v.id, v.label, coalesce(a.reading_date, inside.reading_date) AS "startReading",
                    z.reading_date AS "endReading",
                    CASE WHEN coalesce(a.reading_date, inside.reading_date) < z.reading_date
                         THEN z.mileage - coalesce(a.mileage, inside.mileage) END AS distance
-            FROM mileage_scope v
+            FROM scoped v
             LEFT JOIN LATERAL (
                 SELECT m.reading_date, m.mileage FROM public.vehicle_mileage_log m
                 WHERE m.vehicle_id = v.id AND m.reading_date <= @from
@@ -80,17 +73,11 @@ internal static partial class AnalyticsSql
                 ORDER BY m.reading_date DESC LIMIT 1
             ) z ON true
         )
-        """;
-
-    private const string MileageRanking = MileageFilter + ", mileage_scope AS (SELECT * FROM scoped)" + MileageBounds + """
         SELECT * FROM bounds ORDER BY distance DESC NULLS LAST, label, id
         """;
 
-    private const string MileageSummary = MileageFilter + CurrentVehicle +
-        ", mileage_scope AS (SELECT * FROM selected)" + MileageBounds + """
-        SELECT b.*, (SELECT count(*) FROM public.vehicle_mileage_log m
-                     WHERE m.vehicle_id = b.id AND m.reading_date BETWEEN @from AND @to) AS readings
-        FROM bounds b
+    private const string MileageSelection = MileageFilter + CurrentVehicle + """
+        SELECT id FROM selected
         """;
 
     private const string Odometer = MileageFilter + CurrentVehicle + """
