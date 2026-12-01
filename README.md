@@ -17,15 +17,7 @@ if (-not (Test-Path -LiteralPath $localConfig)) {
 
 Заполните `Database.Host`, `Database.Port`, `Database.Name`, `Database.Accounts.Username` и `Database.Accounts.Password`. Для исходной настройки это `127.0.0.1`, `5432`, `mve` и `app_auth`. Для предметных запросов заполните `Username` и `Password` в `Database.BusinessRoles` для каждой используемой роли. API выбирает этот блок по роли из серверной сессии. Рабочие логины должны наследовать соответствующие группы ЛР5. Серверный `appsettings.Local.json` исключён из Git и поставки.
 
-Для готовых отчётов и аналитики используются рабочие логины из `Database.BusinessRoles`. Для ручного SELECT выполните `04_report_reader.sql` в базе, указанной в `Database.Name`, от администратора PostgreSQL. Пример для `mve`.
-
-```powershell
-$psql = 'C:\Program Files\PostgreSQL\18\bin\psql.exe'
-& $psql -X -h 127.0.0.1 -p 5432 -U postgres -d mve -v ON_ERROR_STOP=1 -f .\info\database\04_report_reader.sql
-& $psql -X -h 127.0.0.1 -p 5432 -U postgres -d mve
-```
-
-В `psql` задайте пароль командой `\password u_report_reader` и выйдите через `\q`. Затем установите `Database.Reporting.Username` в `u_report_reader` и заполните `Database.Reporting.Password`. В ранее созданном серверном JSON добавьте раздел `Reporting` по обновлённому шаблону. После правок перезапустите API. В клиентском `clientsettings.json` задаётся адрес API.
+Для готовых отчётов и аналитики используются рабочие логины из `Database.BusinessRoles`. Для ручного SELECT заполните `Database.Reporting.Username` и `Database.Reporting.Password` учётными данными PostgreSQL-логина с правами только на чтение, например `u_reader1`. Если подходящего логина ещё нет, скрипт `info/database/04_report_reader.sql` создаёт отдельный `u_report_reader`. После правок перезапустите API. В клиентском `clientsettings.json` задаётся адрес API.
 
 Сборка из терминала PowerShell в VS Code:
 

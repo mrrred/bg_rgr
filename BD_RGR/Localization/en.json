@@ -231,7 +231,7 @@
   "ReportFunctionDenied": "This function is unavailable in a manual query.",
   "ReportTooManyColumns": "The query returns too many columns. List the columns you need.",
   "ReportTimeout": "The query exceeded the time limit. Narrow the selection and try again.",
-  "ReportingRoleMismatch": "Configure a PostgreSQL login in app_report_reader with read access to report sources.",
+  "ReportingRoleMismatch": "For manual SELECT, configure Database.Reporting with a read-only PostgreSQL login without access to the app schema.",
   "ExportFileError": "The file could not be saved. Check the path and write permissions.",
   "AnalyticsMetric": "Metric",
   "DashboardPassengerGroup": "Passenger transport",

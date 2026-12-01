@@ -13,8 +13,7 @@ internal sealed class ReportingDatabase(IConfiguration configuration) : IAsyncDi
         try
         {
             await using var check = new NpgsqlCommand("""
-                SELECT pg_has_role(session_user, 'app_report_reader', 'USAGE')
-                    AND NOT (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb)
+                SELECT NOT (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb)
                     AND NOT EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname='app'
                         AND has_schema_privilege(n.oid, 'USAGE'))
                     AND NOT EXISTS (

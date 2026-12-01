@@ -231,7 +231,7 @@
   "ReportFunctionDenied": "Эта функция недоступна в ручном запросе.",
   "ReportTooManyColumns": "Запрос возвращает слишком много столбцов. Укажите нужные поля явно.",
   "ReportTimeout": "Запрос превысил лимит времени. Сузьте выборку и повторите.",
-  "ReportingRoleMismatch": "Для ручного SELECT укажите PostgreSQL-логин из группы app_report_reader с доступом на чтение отчётных источников.",
+  "ReportingRoleMismatch": "Для ручного SELECT укажите в Database.Reporting логин PostgreSQL с правами только на чтение и без доступа к схеме app.",
   "ExportFileError": "Не удалось сохранить файл. Проверьте путь и права записи.",
   "AnalyticsMetric": "Показатель",
   "DashboardPassengerGroup": "Пассажирские перевозки",
