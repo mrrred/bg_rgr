@@ -31,10 +31,6 @@ public sealed class BusinessTableViewModel : ViewModel, IDisposable
     private bool _resetting;
     private bool _disposed;
     private AuthNotice? _status;
-    private string? _statusArgument;
-    private FieldEditor? _mileageVehicle;
-    private DateTime? _fromDate;
-    private DateTime? _toDate;
 
     public BusinessTableViewModel(AuthApiClient api, Session session, Action<AuthNotice> sessionEnded)
     {
@@ -49,10 +45,6 @@ public sealed class BusinessTableViewModel : ViewModel, IDisposable
     public DisplayRow[] Rows => _rows;
     public FieldEditor[] Fields => _fields;
     public RelatedAction[] Related => _related;
-    public FieldEditor? MileageVehicle => _mileageVehicle;
-    public DateTime? FromDate { get => _fromDate; set => Set(ref _fromDate, value); }
-    public DateTime? ToDate { get => _toDate; set => Set(ref _toDate, value); }
-    public bool ShowsMileage => Resource?.Name == "vehicle_mileage_log" && _session.Role == Role.GarageEngineer;
     public bool CanGoBack => _history.Count > 0;
     public bool CanGoPrevious => _page > 0;
     public bool CanGoNext => _hasMore;
@@ -77,8 +69,6 @@ public sealed class BusinessTableViewModel : ViewModel, IDisposable
                 return "";
             var translations = Translation.Current;
             var message = translations[_status.Key];
-            if (_statusArgument is not null)
-                return string.Format(translations.Culture, message, _statusArgument);
             if (_status.Field is not { } field)
                 return message;
             if (field.StartsWith("Database:", StringComparison.Ordinal))
@@ -234,25 +224,6 @@ public sealed class BusinessTableViewModel : ViewModel, IDisposable
         ApplyPage(page, previous.SelectionId);
     });
 
-    public Task CalculateAsync() => RunAsync(async () =>
-    {
-        if (!ShowsMileage || !int.TryParse(MileageVehicle?.Value, out var id)
-            || FromDate is not { } from || ToDate is not { } to || from > to)
-            throw new AuthApiException("InvalidPeriod");
-
-        var reader = new ResourceReader(_api, _session);
-        Task<BusinessPage> Last(DateTime date) => reader.PageAsync("vehicle_mileage_log", "mileage", 1, CancellationToken.None,
-            [$"vehicle_id:eq:{ResourceReader.Id(id)}", $"reading_date:lte:{ResourceReader.BoundsDate(DateOnly.FromDateTime(date))}"],
-            sort: "reading_date", descending: true);
-        var first = Last(from);
-        var last = from == to ? first : Last(to);
-        await Task.WhenAll(first, last);
-        if (first.Result.Rows.FirstOrDefault() is { } start && last.Result.Rows.FirstOrDefault() is { } end)
-            SetStatus(new("MileageResult"), (end.Decimal("mileage") - start.Decimal("mileage")).ToString("N0", Translation.Current.Culture));
-        else
-            SetStatus(new("MileageUnavailable"));
-    });
-
     private async Task NavigateAsync(string target, int? id, string? field, int? filterId)
     {
         var resource = _catalog?.FirstOrDefault(t => t.Name == target);
@@ -281,13 +252,8 @@ public sealed class BusinessTableViewModel : ViewModel, IDisposable
         _filterField = location.FilterField;
         _filterId = location.FilterId;
         Search = location.Search;
-        _mileageVehicle = ShowsMileage && resource is not null
-            ? MakeEditor(resource, resource.Fields.Single(f => f.Name == "vehicle_id"), null, null, true)
-            : null;
         Notify(nameof(Resource));
         Notify(nameof(VisibleTitleKey));
-        Notify(nameof(ShowsMileage));
-        Notify(nameof(MileageVehicle));
         ApplyPage(new BusinessPage(false, []), null);
     }
 
@@ -417,10 +383,9 @@ public sealed class BusinessTableViewModel : ViewModel, IDisposable
             SetStatus(error);
     }
 
-    private void SetStatus(AuthNotice? status, string? argument = null)
+    private void SetStatus(AuthNotice? status)
     {
         _status = status;
-        _statusArgument = argument;
         foreach (var field in Fields)
             field.HasError = field.Field.Name == status?.Field;
         Notify(nameof(StatusText));
@@ -433,7 +398,6 @@ public sealed class BusinessTableViewModel : ViewModel, IDisposable
             row.RefreshText();
         foreach (var editor in Fields)
             editor.RefreshText();
-        MileageVehicle?.RefreshText();
         Notify(nameof(StatusText));
     }
 

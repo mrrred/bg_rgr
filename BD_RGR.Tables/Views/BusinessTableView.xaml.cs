@@ -130,7 +130,6 @@ public partial class BusinessTableView : UserControl
     private async void Back_Click(object sender, RoutedEventArgs e) { if (Model is { } model) await model.BackAsync(); }
     private async void Previous_Click(object sender, RoutedEventArgs e) { if (Model is { } model) await model.PageAsync(-1); }
     private async void Next_Click(object sender, RoutedEventArgs e) { if (Model is { } model) await model.PageAsync(1); }
-    private async void Calculate_Click(object sender, RoutedEventArgs e) { if (Model is { } model) await model.CalculateAsync(); }
     private async void Related_Click(object sender, RoutedEventArgs e)
     {
         if (Model is { } model && sender is Button { DataContext: RelatedAction action })

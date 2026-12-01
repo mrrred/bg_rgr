@@ -105,7 +105,7 @@ public sealed partial class AuthApiClient : IDisposable
                     "BusinessDatabaseUnavailable" or "BusinessSchemaMismatch" or "BusinessRoleMismatch" or "MenuConfigurationRequired"
                         or "RequiredField" or "InvalidField" or "InvalidReference"
                         or "RowNotFound" or "DuplicateRow" or "ValidationFailed" or "HasDependencies"
-                        or "OperationDenied" or "AmbiguousVehicle" or "InvalidPeriod" or "ReportInvalidSql"
+                        or "OperationDenied" or "AmbiguousVehicle" or "ReportInvalidSql"
                         or "ReportSourceDenied" or "ReportFunctionDenied" or "ReportTooManyColumns" or "ReportingRoleMismatch"
                         or "ReportTimeout" or "AnalyticsPeriodInvalid" => new AuthApiException(error.Code, error.Field),
                     _ => new AuthApiException("ApiUnexpectedResponse")

@@ -2,8 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:BD_RGR.Services;assembly=BD_RGR.Client"
-             xmlns:views="clr-namespace:BD_RGR.Views"
-             xmlns:shared="clr-namespace:BD_RGR.Views;assembly=BD_RGR.Client">
+             xmlns:views="clr-namespace:BD_RGR.Views">
     <UserControl.Resources>
         <DataTemplate x:Key="VehicleStatusCell">
             <StackPanel Orientation="Horizontal">
@@ -33,7 +32,6 @@
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
@@ -55,21 +53,7 @@
                     </Grid>
                 </StackPanel>
 
-                <Expander Grid.Row="1" Header="{loc:Loc MileageCalculation}" Margin="0,0,0,8"
-                          Visibility="{Binding ShowsMileage, Converter={StaticResource BooleanToVisibility}}">
-                    <StackPanel Margin="0,8,0,0">
-                        <views:BusinessFieldView DataContext="{Binding MileageVehicle}" />
-                        <WrapPanel>
-                            <shared:LocalizedDatePicker SelectedDate="{Binding FromDate}" AutomationProperties.Name="{loc:Loc DateFrom}"
-                                        MinWidth="148" Margin="0,0,6,4" />
-                            <shared:LocalizedDatePicker SelectedDate="{Binding ToDate}" AutomationProperties.Name="{loc:Loc DateTo}"
-                                        MinWidth="148" Margin="0,0,6,4" />
-                            <Button Content="{loc:Loc Calculate}" Click="Calculate_Click" />
-                        </WrapPanel>
-                    </StackPanel>
-                </Expander>
-
-                <Grid Grid.Row="2">
+                <Grid Grid.Row="1">
                     <DataGrid x:Name="RowsGrid" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selection, Mode=TwoWay}"
                               Sorting="RowsGrid_Sorting" PreviewMouseLeftButtonUp="RowsGrid_MouseUp"
                               PreviewKeyDown="RowsGrid_KeyDown" />
@@ -78,7 +62,7 @@
                                Visibility="{Binding ShowsEmpty, Converter={StaticResource BooleanToVisibility}}" />
                 </Grid>
 
-                <DockPanel Grid.Row="3" Margin="0,8,0,0">
+                <DockPanel Grid.Row="2" Margin="0,8,0,0">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button Content="‹" AutomationProperties.Name="{loc:Loc PreviousPage}" IsEnabled="{Binding CanGoPrevious}"
                                 Click="Previous_Click" />
