@@ -11,7 +11,8 @@ internal sealed class BusinessDatabase(IConfiguration configuration) : IAsyncDis
         ["pass_dispatcher"] = "pass_dispatcher_role",
         ["cargo_dispatcher"] = "cargo_dispatcher_role",
         ["garage_engineer"] = "garage_engineer_role",
-        ["reader"] = "read_only_role"
+        ["hr_manager"] = "hr_manager_role",
+        ["garage_chief"] = "garage_chief_role"
     };
 
     private readonly ConcurrentDictionary<string, Lazy<NpgsqlDataSource>> _sources = new();

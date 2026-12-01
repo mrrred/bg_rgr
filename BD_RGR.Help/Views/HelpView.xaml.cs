@@ -14,7 +14,7 @@ public partial class HelpView : UserControl
         new("GuideGettingStarted",
             new GuideSection("GuideSignIn", "signin"),
             new("GuideRegistration", "registration"),
-            new("GuideRoles", "roles"),
+            new("GuideRoles"),
             new("GuidePassword", "password")),
         new("GuideNavigation",
             new GuideSection("GuideSidebar", "navigation"),

@@ -6,10 +6,11 @@ public sealed record Role(string Code, string TitleKey)
     public static Role PassengerDispatcher { get; } = new("pass_dispatcher", "RolePassenger");
     public static Role CargoDispatcher { get; } = new("cargo_dispatcher", "RoleCargo");
     public static Role GarageEngineer { get; } = new("garage_engineer", "RoleEngineer");
-    public static Role Reader { get; } = new("reader", "RoleReader");
+    public static Role HrManager { get; } = new("hr_manager", "RoleHrManager");
+    public static Role GarageChief { get; } = new("garage_chief", "RoleGarageChief");
 
     public static IReadOnlyList<Role> All { get; } =
-        [Director, PassengerDispatcher, CargoDispatcher, GarageEngineer, Reader];
+        [Director, PassengerDispatcher, CargoDispatcher, GarageEngineer, HrManager, GarageChief];
 }
 
 public sealed record RegistrationRole(int Id, Role Role)

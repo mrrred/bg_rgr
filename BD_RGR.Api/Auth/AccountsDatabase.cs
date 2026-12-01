@@ -6,7 +6,7 @@ namespace BD_RGR.Api.Auth;
 internal sealed class AccountsDatabase(IConfiguration configuration) : IAsyncDisposable
 {
     internal static readonly string[] RoleCodes =
-        ["director", "pass_dispatcher", "cargo_dispatcher", "garage_engineer", "reader"];
+        ["director", "pass_dispatcher", "cargo_dispatcher", "garage_engineer", "hr_manager", "garage_chief"];
 
     private readonly Lazy<NpgsqlDataSource> _source = new(() => CreateDataSource(configuration));
 
