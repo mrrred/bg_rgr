@@ -1,3 +1,4 @@
+using BD_RGR.Api.Data;
 using Npgsql;
 
 namespace BD_RGR.Api.Auth;
@@ -8,6 +9,27 @@ internal sealed class AccountsDatabase(IConfiguration configuration) : IAsyncDis
         ["director", "pass_dispatcher", "cargo_dispatcher", "garage_engineer", "reader"];
 
     private readonly Lazy<NpgsqlDataSource> _source = new(() => CreateDataSource(configuration));
+
+    public async Task<RoleAccess> ReadRoleAccessAsync(string role, CancellationToken ct)
+    {
+        await using var command = _source.Value.CreateCommand("""
+            SELECT m.id, m.parent_id, m.item_key, m.title_key, m.module_name, m.handler, m.kind, m.show_in_menu,
+                   concat(CASE WHEN p.can_read THEN 'R' END, CASE WHEN p.can_write THEN 'W' END,
+                          CASE WHEN p.can_edit THEN 'E' END, CASE WHEN p.can_delete THEN 'D' END)
+            FROM app.menu_items m
+            LEFT JOIN app.role_menu_permissions p ON p.menu_item_id = m.id
+                AND p.role_id = (SELECT id FROM app.roles WHERE code = $1)
+            ORDER BY m.sort_order, m.id
+            """);
+        command.Parameters.AddWithValue(role);
+        var items = new List<MenuItem>();
+        await using var rows = await command.ExecuteReaderAsync(ct);
+        while (await rows.ReadAsync(ct))
+            items.Add(new(rows.GetInt32(0), rows.IsDBNull(1) ? null : rows.GetInt32(1), rows.GetString(2), rows.GetString(3),
+                rows.IsDBNull(4) ? null : rows.GetString(4), rows.IsDBNull(5) ? null : rows.GetString(5),
+                rows.GetString(6), rows.GetBoolean(7), rows.GetString(8)));
+        return new(role, items.ToArray());
+    }
 
     public async Task<IReadOnlyList<AccountRole>> GetRolesAsync(CancellationToken cancellationToken)
     {

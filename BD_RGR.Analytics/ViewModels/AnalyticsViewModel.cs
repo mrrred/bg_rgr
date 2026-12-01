@@ -25,9 +25,9 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
         ["grouping"] = ("DashboardGrouping", "DashboardByDate")
     };
 
-    private sealed class ScreenState(DashboardLink link)
+    private sealed class ScreenState(DashboardScreen screen)
     {
-        public DashboardLink Link { get; } = link;
+        public DashboardScreen Screen { get; } = screen;
         public DashboardRequest? Requested { get; set; }
         public DashboardRequest? Applied { get; set; }
         public DashboardResult? Result { get; set; }
@@ -37,7 +37,6 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
 
     private readonly DashboardData _data;
     private readonly Action<AuthNotice> _sessionEnded;
-    private readonly Func<string, Task> _openWorkspace;
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _filterTimer;
     private readonly Dictionary<string, ScreenState> _screens = new();
@@ -51,14 +50,11 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
     private bool _disposed;
     private bool _settingFilters;
     private DashboardFilter[] _filters = [];
-    private DashboardGroup[] _groups = [];
 
-    public AnalyticsViewModel(AuthApiClient api, Session session, Action<AuthNotice> sessionEnded,
-        Func<string, Task> openWorkspace)
+    public AnalyticsViewModel(AuthApiClient api, Session session, Action<AuthNotice> sessionEnded)
     {
         _data = new DashboardData(api, session);
         _sessionEnded = sessionEnded;
-        _openWorkspace = openWorkspace;
         _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
         _timer.Tick += OnTick;
         _filterTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
@@ -66,20 +62,18 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
         Translation.Current.LanguageChanged += OnLanguageChanged;
     }
 
-    public DashboardGroup[] Groups => _groups;
-    public bool HasGroups => _groups.Length > 0;
     public DashboardFilter[] Filters => _filters;
     public DashboardFilter? HeatFilter => Filters.FirstOrDefault(filter => filter.Name == "grouping");
     public DashboardFilter? CargoTypeFilter => Filters.FirstOrDefault(filter => filter.Name == "cargoType");
     public DashboardFilter? FleetStatusFilter => Filters.FirstOrDefault(filter => filter.Name == "status");
-    public DashboardFilter? MileageFilter => _current?.Link.Screen.Name == "mileage"
+    public DashboardFilter? MileageFilter => _current?.Screen.Name == "mileage"
         ? Filters.FirstOrDefault(filter => filter.Name == "vehicle")
         : null;
     public IEnumerable<DashboardFilter> GlobalFilters => Filters.Where(filter => filter != HeatFilter && filter != CargoTypeFilter &&
         filter != FleetStatusFilter && filter != MileageFilter);
     public bool HasScreen => _current is not null;
-    public bool HasPeriod => _current?.Link.Screen.HasPeriod == true;
-    public string ScreenTitle => _current?.Link.Title ?? "";
+    public bool HasPeriod => _current?.Screen.HasPeriod == true;
+    public string ScreenTitle => _current is { } current ? Translation.Current[current.Screen.TitleKey] : "";
     public DateTime? From
     {
         get => _from;
@@ -142,53 +136,18 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
         }
     }
 
-    public async Task StartAsync(string? screen = null)
+    public Task StartAsync(string screen)
     {
         if (_disposed)
-            return;
-        var alreadyActive = _timer.IsEnabled;
+            return Task.CompletedTask;
+        if (!_screens.TryGetValue(screen, out var selected))
+        {
+            selected = new(DashboardData.Screen(screen));
+            _screens.Add(screen, selected);
+        }
         _timer.Start();
-        await LoadMenuAsync();
-        if (!_timer.IsEnabled)
-            return;
-        if (screen is not null && _screens.TryGetValue(screen, out var selected) && selected != _current)
-        {
-            await OpenAsync(selected);
-            return;
-        }
-        if (_current is { } current)
-        {
-            if (alreadyActive && screen is not null)
-                return;
-            current.Link.IsActive = true;
-            if (current.Options is null)
-                await OpenAsync(current);
-            else
-                await RefreshAsync(current, current.Requested ?? Draft());
-            return;
-        }
-
-        if (_screens.Values.FirstOrDefault() is { } first)
-            await OpenAsync(first);
-    }
-
-    public async Task LoadMenuAsync()
-    {
-        if (_disposed || _screens.Count > 0 || _operation is not null)
-            return;
-        await RunAsync(async token =>
-        {
-            var screens = await _data.ScreensAsync(token);
-            token.ThrowIfCancellationRequested();
-            foreach (var screen in screens)
-            {
-                var link = new DashboardLink(screen, async () => await _openWorkspace(screen.Name));
-                _screens[screen.Name] = new(link);
-            }
-            BuildGroups();
-            if (_screens.Count == 0)
-                _notice = new("OperationDenied");
-        });
+        return selected != _current || selected.Options is null
+            ? OpenAsync(selected) : RefreshAsync(selected, selected.Requested ?? Draft());
     }
 
     public void Stop()
@@ -196,8 +155,6 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
         _timer.Stop();
         _filterTimer.Stop();
         _operation?.Cancel();
-        if (_current is { } current)
-            current.Link.IsActive = false;
     }
 
     private void QueueFilterRefresh()
@@ -225,7 +182,7 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
         }
     }
 
-    public Task ResetAsync() => _current is { } current ? OpenAsync(current, Defaults(current.Link.Screen)) : StartAsync();
+    public Task ResetAsync() => _current is { } current ? OpenAsync(current, Defaults(current.Screen)) : Task.CompletedTask;
 
     public void Drill(string filter, string choice)
     {
@@ -243,12 +200,9 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
     private async Task OpenAsync(ScreenState state, DashboardRequest? filters = null)
     {
         _filterTimer.Stop();
-        if (_current is not null)
-            _current.Link.IsActive = false;
         _current = state;
-        state.Link.IsActive = true;
         _invalidPeriod = false;
-        var request = filters ?? state.Requested ?? Defaults(state.Link.Screen);
+        var request = filters ?? state.Requested ?? Defaults(state.Screen);
         SetDraft(state, request);
         Notify(nameof(HasScreen));
         Notify(nameof(HasPeriod));
@@ -258,7 +212,7 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
 
         await RunAsync(async token =>
         {
-            var options = await Task.Run(() => _data.OptionsAsync(state.Link.Screen, token), token);
+            var options = await Task.Run(() => _data.OptionsAsync(state.Screen, token), token);
             token.ThrowIfCancellationRequested();
             state.Options = options;
             SetDraft(state, request);
@@ -273,11 +227,11 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
 
     private async Task LoadAsync(ScreenState state, DashboardRequest request, CancellationToken token)
     {
-        var result = await Task.Run(() => _data.LoadAsync(state.Link.Screen.Name, request, token), token);
+        var result = await Task.Run(() => _data.LoadAsync(state.Screen.Name, request, token), token);
         token.ThrowIfCancellationRequested();
-        if (state.Link.Screen.Name == "mileage" && request.Values.GetValueOrDefault("vehicle") != result.SelectedVehicle)
+        if (state.Screen.Name == "mileage" && request.Values.GetValueOrDefault("vehicle") != result.SelectedVehicle)
         {
-            var options = await Task.Run(() => _data.OptionsAsync(state.Link.Screen, token), token);
+            var options = await Task.Run(() => _data.OptionsAsync(state.Screen, token), token);
             token.ThrowIfCancellationRequested();
             state.Options = options;
             _settingFilters = true;
@@ -365,10 +319,10 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
                 filter.PropertyChanged -= FilterChanged;
             From = request.From?.ToDateTime(TimeOnly.MinValue);
             To = request.To?.ToDateTime(TimeOnly.MinValue);
-            _filters = state.Link.Screen.Filters.Select(name =>
+            _filters = state.Screen.Filters.Select(name =>
             {
                 var title = FilterTitles[name];
-                var useAll = name != "grouping" && !(name == "vehicle" && state.Link.Screen.Name == "mileage");
+                var useAll = name != "grouping" && !(name == "vehicle" && state.Screen.Name == "mileage");
                 var choices = state.Options?.GetValueOrDefault(name) ?? [];
                 var input = new DashboardFilter(name, title.Title, useAll ? [new(null, title.All, true, null, null), .. choices] : choices,
                     request.Values.GetValueOrDefault(name));
@@ -399,7 +353,7 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
 
     private void UpdateVehicles(string? selected)
     {
-        if (_current is not { Link.Screen.Name: "mileage" } current ||
+        if (_current is not { Screen.Name: "mileage" } current ||
             Filters.FirstOrDefault(filter => filter.Name == "vehicle") is not { } vehicle)
             return;
         var garage = Filters.Single(filter => filter.Name == "garage").Value;
@@ -407,15 +361,6 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
         var options = current.Options?.GetValueOrDefault("vehicle") ?? [];
         vehicle.SetOptions(options.Where(option => (garage is null || garage == option.GarageId?.ToString(CultureInfo.InvariantCulture)) &&
             (category is null || category == option.Category)).ToArray(), selected);
-    }
-
-    private void BuildGroups()
-    {
-        _groups = _screens.Values.Select(value => value.Link).GroupBy(link => link.Screen.GroupKey)
-            .Select(group => new DashboardGroup(group.Key, group.ToArray()))
-            .ToArray();
-        Notify(nameof(Groups));
-        Notify(nameof(HasGroups));
     }
 
     private void ErrorChanged()
@@ -448,8 +393,6 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
             return;
         if (_current is { Requested: { } request } current)
             await RefreshAsync(current, _invalidPeriod ? current.Applied ?? request : request);
-        else
-            await StartAsync();
     }
 
     private void OnLanguageChanged(object? sender, EventArgs e)
@@ -473,18 +416,6 @@ public sealed class AnalyticsViewModel : ViewModel, IDisposable
             filter.PropertyChanged -= FilterChanged;
         Translation.Current.LanguageChanged -= OnLanguageChanged;
     }
-}
-
-public sealed record DashboardGroup(string TitleKey, DashboardLink[] Links);
-
-public sealed class DashboardLink(DashboardScreen screen, Action open) : ViewModel
-{
-    private bool _isActive;
-    public DashboardScreen Screen { get; } = screen;
-    public string TitleKey => Screen.TitleKey;
-    public string Title => Translation.Current[TitleKey];
-    public Command Activate { get; } = new(open);
-    public bool IsActive { get => _isActive; set => Set(ref _isActive, value); }
 }
 
 public sealed record DashboardPick(string? Value, string Text);

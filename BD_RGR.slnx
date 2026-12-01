@@ -1,4 +1,11 @@
 <Solution>
   <Project Path="BD_RGR/BD_RGR.csproj" />
   <Project Path="BD_RGR.Api/BD_RGR.Api.csproj" />
+  <Project Path="BD_RGR.Client/BD_RGR.Client.csproj" />
+  <Project Path="BD_RGR.Tables/BD_RGR.Tables.csproj" />
+  <Project Path="BD_RGR.References/BD_RGR.References.csproj" />
+  <Project Path="BD_RGR.Documents/BD_RGR.Documents.csproj" />
+  <Project Path="BD_RGR.Analytics/BD_RGR.Analytics.csproj" />
+  <Project Path="BD_RGR.Help/BD_RGR.Help.csproj" />
+  <Project Path="BD_RGR.Settings/BD_RGR.Settings.csproj" />
 </Solution>

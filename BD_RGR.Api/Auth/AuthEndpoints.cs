@@ -82,6 +82,9 @@ internal sealed class AuthEndpoints(
         if (account.RoleCode is not { } code || !AccountsDatabase.RoleCodes.Contains(code))
             return Error("RoleUnavailable", StatusCodes.Status403Forbidden);
 
+        if (!(await accounts.ReadRoleAccessAsync(code, cancellationToken)).Allows("page", "ChangePassword"))
+            return Error("OperationDenied", StatusCodes.Status403Forbidden);
+
         if (!ValidPassword(request.CurrentPassword) || !MatchesPassword(account, request.CurrentPassword!))
             return Error("InvalidCurrentPassword");
         if (!ValidPassword(request.NewPassword))

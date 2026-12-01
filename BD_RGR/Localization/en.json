@@ -186,6 +186,8 @@
   "ValidationFailed": "Check the field values. The database rejected the record.",
   "HasDependencies": "This record is referenced by other rows and cannot be deleted.",
   "OperationDenied": "Your role lacks permission for this operation.",
+  "WorkspaceModuleUnavailable": "The section could not be opened. Check the menu configuration and the section library.",
+  "MenuConfigurationRequired": "Could not load the menu and role permissions. Check migration 05_role_menu.sql and the app_auth grants.",
   "AmbiguousVehicle": "The vehicle has multiple subtype records. Check the data.",
   "DateFrom": "Start date",
   "DateTo": "End date",

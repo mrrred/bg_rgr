@@ -12,7 +12,7 @@ internal static class TableWrites
         "manufacture_date", "mileage", "inventory_number", "last_overhaul_date", "status", "model_id", "garage_id"
     ];
 
-    public static async Task<int> SaveAsync(NpgsqlConnection connection, Resource table, string role,
+    public static async Task<int> SaveAsync(NpgsqlConnection connection, Resource table, RoleAccess access,
         int? id, Dictionary<string, string?> input, CancellationToken ct)
     {
         var fields = table.DisplayFields.ToArray();
@@ -30,7 +30,7 @@ internal static class TableWrites
         {
             if (values[field.Name] is not { } value)
                 continue;
-            if (!ResourceCatalog.Can(role, field.Target!, 'R') ||
+            if (!access.CanRead(field.Target!) ||
                 !await TableQueries.ExistsAsync(connection, transaction, ResourceCatalog.Resources[field.Target!],
                     int.Parse(value, CultureInfo.InvariantCulture), ct))
             {
@@ -45,11 +45,11 @@ internal static class TableWrites
         }
         else if (id is { } subtypeId)
         {
-            var parentId = await LockVehicleAsync(connection, transaction, table, subtypeId, role, ct);
+            var parentId = await LockVehicleAsync(connection, transaction, table, subtypeId, access.Role, ct);
             await WriteRowAsync(connection, transaction, ResourceCatalog.Vehicle, parentId, values, null, ct);
             savedId = await WriteRowAsync(connection, transaction, table, subtypeId, values, null, ct);
         }
-        else if (role is "pass_dispatcher" or "cargo_dispatcher")
+        else if (access.Role is "pass_dispatcher" or "cargo_dispatcher")
         {
             savedId = await CreateThroughFunctionAsync(connection, transaction, table, values, ct);
         }

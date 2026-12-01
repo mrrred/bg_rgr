@@ -14,6 +14,7 @@ public sealed class BusinessTableViewModel : ViewModel, IDisposable
     private BusinessResource[]? _catalog;
     private BusinessResource? _resource;
     private string? _requestedTitle;
+    private string? _requestedResource;
     private DisplayRow[] _rows = [];
     private DisplayRow? _selection;
     private FieldEditor[] _fields = [];
@@ -99,13 +100,14 @@ public sealed class BusinessTableViewModel : ViewModel, IDisposable
         }
     }
 
-    public Task OpenAsync(string titleKey) => RunAsync(async () =>
+    public Task OpenAsync(string resourceName, string titleKey) => RunAsync(async () =>
     {
         _requestedTitle = titleKey;
+        _requestedResource = resourceName;
         _history.Clear();
         Prepare(null, new Location("", "", "id", false, 0, null, null, null));
         _catalog ??= await _api.ResourcesAsync(_session);
-        var resource = _catalog.FirstOrDefault(t => t.TitleKey == titleKey);
+        var resource = _catalog.FirstOrDefault(t => t.Name == resourceName);
         if (resource is null)
             throw new AuthApiException("OperationDenied");
         Prepare(resource, Capture() with { Resource = resource.Name });
@@ -116,10 +118,10 @@ public sealed class BusinessTableViewModel : ViewModel, IDisposable
     {
         if (Resource is null)
         {
-            if (_requestedTitle is { } title)
+            if (_requestedResource is { } name)
             {
                 _catalog ??= await _api.ResourcesAsync(_session);
-                var resource = _catalog.FirstOrDefault(t => t.TitleKey == title)
+                var resource = _catalog.FirstOrDefault(t => t.Name == name)
                     ?? throw new AuthApiException("OperationDenied");
                 Prepare(resource, Capture() with { Resource = resource.Name });
             }

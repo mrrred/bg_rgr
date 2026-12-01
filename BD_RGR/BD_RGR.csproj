@@ -8,7 +8,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="LiveChartsCore.SkiaSharpView.WPF" Version="2.0.5" />
+    <ProjectReference Include="../BD_RGR.Client/BD_RGR.Client.csproj" />
+    <ProjectReference Include="../BD_RGR.Tables/BD_RGR.Tables.csproj" />
+    <ProjectReference Include="../BD_RGR.References/BD_RGR.References.csproj" />
+    <ProjectReference Include="../BD_RGR.Documents/BD_RGR.Documents.csproj" />
+    <ProjectReference Include="../BD_RGR.Analytics/BD_RGR.Analytics.csproj" />
+    <ProjectReference Include="../BD_RGR.Help/BD_RGR.Help.csproj" />
+    <ProjectReference Include="../BD_RGR.Settings/BD_RGR.Settings.csproj" />
   </ItemGroup>
 
   <ItemGroup>

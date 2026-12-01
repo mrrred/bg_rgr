@@ -1,6 +1,6 @@
 namespace BD_RGR.Models;
 
-public sealed record DashboardScreen(string Name, string GroupKey, string TitleKey, string[] Filters, bool HasPeriod);
+public sealed record DashboardScreen(string Name, string TitleKey, string[] Filters, bool HasPeriod);
 public sealed record DashboardRequest(DateOnly? From, DateOnly? To, Dictionary<string, string?> Values);
 public sealed record DashboardOption(string? Value, string Label, bool Localized, int? GarageId, string? Category);
 public sealed record DashboardLabel(string Text, string? Choice, bool Localized);

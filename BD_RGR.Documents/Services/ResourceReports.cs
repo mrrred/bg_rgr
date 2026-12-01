@@ -26,14 +26,19 @@ internal sealed class ResourceReports(AuthApiClient api, Session session)
         ["vehicle_status"] = "status"
     };
 
-    internal Task<ReportResult> RunAsync(string template, string sql) => template switch
+    internal async Task<ReportResult> RunAsync(string template, string sql)
     {
-        "routes" => Routes(),
-        "cargo" => Cargo(),
-        "mileage" => Mileage(),
-        "manual" => Select(sql),
-        _ => throw new AuthApiException("RowNotFound")
-    };
+        if (template != "manual")
+            await api.EnsureReportAccessAsync(session, template);
+        return await (template switch
+        {
+            "routes" => Routes(),
+            "cargo" => Cargo(),
+            "mileage" => Mileage(),
+            "manual" => Select(sql),
+            _ => throw new AuthApiException("RowNotFound")
+        });
+    }
 
     private async Task<ReportResult> Routes()
     {

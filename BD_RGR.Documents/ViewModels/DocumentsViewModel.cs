@@ -24,12 +24,6 @@ public sealed class DocumentsViewModel : ViewModel, IDisposable
         Translation.Current.LanguageChanged += LanguageChanged;
     }
 
-    public static string? TemplateFor(string key) => key switch
-    {
-        "RouteReport" => "routes", "CargoReport" => "cargo", "MileageReport" => "mileage",
-        "ManualReport" => "manual", _ => null
-    };
-
     public bool IsManual => _template == "manual";
     public bool IsReady => !_busy;
     public bool CanExport => IsReady && _result is not null;

@@ -12,7 +12,7 @@ internal static class TableQueries
     private const int LookupLimit = 50;
 
     public static async Task<TablePage> ListAsync(NpgsqlConnection connection, Resource table, ResourceRead query,
-        string search, int? id, Field? relatedField, int? relatedId, CancellationToken ct)
+        string search, int? id, Field? relatedField, int? relatedId, Func<string, bool> canRead, CancellationToken ct)
     {
         var fields = query.Fields;
         var data = fields.Select(f => Column(table, f)).ToArray();
@@ -20,7 +20,7 @@ internal static class TableQueries
         var labels = new Dictionary<Field, string>();
         var labelFields = search.Length > 0 ? table.DisplayFields : query.Labels
             ? fields.Concat(query.Sort is { } sort ? [sort] : []) : [];
-        foreach (var field in labelFields.Where(field => field.Target is not null).Distinct())
+        foreach (var field in labelFields.Where(field => field.Target is { } target && canRead(target)).Distinct())
         {
             var target = field.Target!;
             var reference = ResourceCatalog.Resources[target];

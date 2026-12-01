@@ -3,7 +3,7 @@ using BD_RGR.Services;
 
 namespace BD_RGR.ViewModels;
 
-public sealed class AuthViewModel(AuthApiClient accounts, Action<Session> enterWorkspace,
+public sealed class AuthViewModel(AuthApiClient accounts, Func<Session, Task> enterWorkspace,
     string username = "", AuthNotice? notice = null) : ViewModel
 {
     private string _username = username;
@@ -80,7 +80,7 @@ public sealed class AuthViewModel(AuthApiClient accounts, Action<Session> enterW
     public Task SignInAsync(string password) => RunAsync(async () =>
     {
         var session = await accounts.SignInAsync(Username.Trim(), password);
-        enterWorkspace(session);
+        await enterWorkspace(session);
     });
 
     public Task<bool> RegisterAsync(string password, string repeatedPassword)

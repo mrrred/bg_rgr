@@ -21,6 +21,9 @@ internal static class AnalyticsEndpoints
         ["staff"] = ["employment_record", "department"]
     };
 
+    internal static bool CanOpen(RoleAccess access, string dashboard) => access.Allows("analytics", dashboard)
+        && Requirements.TryGetValue(dashboard, out var resources) && resources.All(access.CanRead);
+
     private static readonly Dictionary<string, string[]> Choices = new(StringComparer.Ordinal)
     {
         ["category"] = ["passenger", "freight", "auxiliary"],
@@ -32,20 +35,20 @@ internal static class AnalyticsEndpoints
     public static void MapAnalytics(this WebApplication app) =>
         app.MapGet("/analytics/{dashboard}/{part}",
             (HttpContext context, string dashboard, string part, DataEndpoints access, BusinessDatabase database, IMemoryCache cache) =>
-                access.RunAsync(context, (role, ct) => ReadAsync(context.Request.Query, dashboard, part, role, database, cache, ct)));
+                access.RunAsync(context, (access, ct) => ReadAsync(context.Request.Query, dashboard, part, access, database, cache, ct)));
 
-    private static async Task<IResult> ReadAsync(IQueryCollection filters, string dashboard, string part, string role,
+    private static async Task<IResult> ReadAsync(IQueryCollection filters, string dashboard, string part, RoleAccess access,
         BusinessDatabase database, IMemoryCache cache, CancellationToken ct)
     {
-        if (!Requirements.TryGetValue(dashboard, out var resources) ||
+        if (!Requirements.ContainsKey(dashboard) ||
             !AnalyticsSql.Parts.TryGetValue((dashboard, part), out var query))
             throw new DataFailure("RowNotFound", 404);
-        if (resources.Any(resource => !ResourceCatalog.Can(role, resource, 'R')))
+        if (!CanOpen(access, dashboard))
             throw new DataFailure("OperationDenied", 403);
 
         // Reference choices use a short role-scoped cache. Metrics are read afresh on every refresh.
         var cacheKey = dashboard == "mileage" && part == "options" && filters.Count == 0
-            ? (dashboard, part, role)
+            ? (dashboard, part, access.Role)
             : ((string, string, string)?)null;
         if (cacheKey is { } key && cache.TryGetValue<string>(key, out var cached))
             return Results.Text(cached, "application/json");
@@ -53,7 +56,7 @@ internal static class AnalyticsEndpoints
         await using var command = new NpgsqlCommand(
             $"SELECT coalesce(json_agg(row_to_json(result)), '[]'::json)::text FROM ({query.Sql}) AS result");
         Bind(command, query, filters);
-        await using var connection = await database.OpenAsync(role, ct);
+        await using var connection = await database.OpenAsync(access.Role, ct);
         command.Connection = connection;
         var json = (string)(await command.ExecuteScalarAsync(ct))!;
         if (cacheKey is { } saveKey)

@@ -1,8 +1,8 @@
 <Window x:Class="BD_RGR.Views.AuthWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:loc="clr-namespace:BD_RGR.Services"
-        xmlns:views="clr-namespace:BD_RGR.Views"
+        xmlns:loc="clr-namespace:BD_RGR.Services;assembly=BD_RGR.Client"
+        xmlns:views="clr-namespace:BD_RGR.Views;assembly=BD_RGR.Client"
         Title="{loc:Loc AppName}" Style="{StaticResource AppWindow}" WindowStartupLocation="CenterScreen"
         Width="620" Height="680" MinWidth="510" MinHeight="560"
         FocusManager.FocusedElement="{Binding ElementName=SignInName}">

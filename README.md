@@ -19,6 +19,17 @@ if (-not (Test-Path -LiteralPath $localConfig)) {
 
 Для готовых отчётов и аналитики используются рабочие логины из `Database.BusinessRoles`. Для ручного SELECT заполните `Database.Reporting.Username` и `Database.Reporting.Password` учётными данными PostgreSQL-логина с правами только на чтение, например `u_reader1`. Если подходящего логина ещё нет, скрипт `info/database/04_report_reader.sql` создаёт отдельный `u_report_reader`. После правок перезапустите API. В клиентском `clientsettings.json` задаётся адрес API.
 
+Перед запуском этой версии выполните `info/database/05_role_menu.sql` в базе из `Database.Name` от владельца схемы `app` с правом выдавать доступ `app_auth`. Скрипт добавляет дерево меню и начальные права пяти ролей. Он сохраняет существующие аккаунты, `app.users.id_role` и ранее заполненные записи меню и прав. Чтобы отозвать разрешение, обновите флаг в существующей строке. Новые права проверяются API при следующем запросе, а меню и кнопки WPF обновляются при следующем входе.
+
+Из корня `_rgz` для базы `mve`:
+
+```powershell
+$psql = 'C:\Program Files\PostgreSQL\18\bin\psql.exe'
+& $psql -X -h 127.0.0.1 -p 5432 -U postgres -d mve -v ON_ERROR_STOP=1 -f .\info\database\05_role_menu.sql
+```
+
+После входа WPF загружает меню через `GET /menu`. При открытии пункта `BD_RGR.exe` загружает указанную библиотеку из комплекта приложения. Доступны модули `Tables`, `References`, `Documents`, `Analytics`, `Help` и `Settings`. `R/W/E/D` хранятся на уровне пары «роль и пункт меню». Запросы к предметным таблицам также ограничены правами PostgreSQL и RLS выбранного подключения. Старый API продолжает проверять права по прежней матрице ролей.
+
 Сборка из терминала PowerShell в VS Code:
 
 ```powershell

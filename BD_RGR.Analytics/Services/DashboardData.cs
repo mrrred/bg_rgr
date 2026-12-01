@@ -19,17 +19,17 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
         ("auxiliary_vehicle", "auxiliary", "DashboardAuxCategory")
     ];
 
-    private static readonly (DashboardScreen Screen, string[] Resources)[] Catalog =
+    private static readonly DashboardScreen[] Catalog =
     [
-        (new("passengers", "DashboardPassengerGroup", "DashboardPassengers", ["route"], true), ["trip","route","passenger_vehicle"]),
-        (new("routes", "DashboardPassengerGroup", "DashboardRoutes", ["route"], true), ["trip","route","passenger_vehicle"]),
-        (new("freight", "DashboardFreightGroup", "DashboardFreight", ["truck","cargoType"], true), ["cargo_transportation","truck","transported_cargo","cargo","cargo_type"]),
-        (new("trucks", "DashboardFreightGroup", "DashboardTrucks", ["truck","grouping"], true), ["cargo_transportation","truck"]),
-        (new("fleet", "DashboardGarageGroup", "DashboardFleet", ["garage","category","status"], false), ["vehicle","garage","passenger_vehicle","truck","auxiliary_vehicle"]),
-        (new("mileage", "DashboardGarageGroup", "DashboardMileage", ["garage","category","vehicle"], true), ["vehicle","garage","passenger_vehicle","truck","auxiliary_vehicle","vehicle_mileage_log"]),
-        (new("repairs", "DashboardRepairGroup", "DashboardRepairs", ["vehicle","brigade"], true), ["repair","vehicle","brigade"]),
-        (new("teams", "DashboardRepairGroup", "DashboardTeams", ["brigade","component"], true), ["repair","brigade","component_operation","component"]),
-        (new("staff", "DashboardStaffGroup", "DashboardStaff", ["department","event"], true), ["employment_record","department"])
+        new("passengers", "DashboardPassengers", ["route"], true),
+        new("routes", "DashboardRoutes", ["route"], true),
+        new("freight", "DashboardFreight", ["truck","cargoType"], true),
+        new("trucks", "DashboardTrucks", ["truck","grouping"], true),
+        new("fleet", "DashboardFleet", ["garage","category","status"], false),
+        new("mileage", "DashboardMileage", ["garage","category","vehicle"], true),
+        new("repairs", "DashboardRepairs", ["vehicle","brigade"], true),
+        new("teams", "DashboardTeams", ["brigade","component"], true),
+        new("staff", "DashboardStaff", ["department","event"], true)
     ];
 
     private static readonly Dictionary<string, (string Table, string Fields, string Label)> Lookups = new()
@@ -46,12 +46,8 @@ internal sealed partial class DashboardData(AuthApiClient api, Session session)
 
     private readonly ResourceReader _reader = new(api, session);
 
-    internal async Task<DashboardScreen[]> ScreensAsync(CancellationToken ct)
-    {
-        var resources = (await api.ResourcesAsync(session, ct)).Where(resource => resource.Rights.Contains('R'))
-            .Select(resource => resource.Name).ToHashSet();
-        return Catalog.Where(entry => entry.Resources.All(resources.Contains)).Select(entry => entry.Screen).ToArray();
-    }
+    internal static bool HasScreen(string name) => Catalog.Any(screen => screen.Name == name);
+    internal static DashboardScreen Screen(string name) => Catalog.Single(screen => screen.Name == name);
 
     internal async Task<Dictionary<string, DashboardOption[]>> OptionsAsync(DashboardScreen screen, CancellationToken ct)
     {

@@ -6,7 +6,7 @@ using NpgsqlTypes;
 
 namespace BD_RGR.Api.Reports;
 
-internal sealed partial class ManualSelect(string role, List<ManualSelect.Token> tokens)
+internal sealed partial class ManualSelect(RoleAccess access, List<ManualSelect.Token> tokens)
 {
     private static readonly HashSet<string> Functions = ["count", "sum", "avg", "min", "max", "lower", "upper"];
     internal static readonly string[] Sources =
@@ -18,7 +18,7 @@ internal sealed partial class ManualSelect(string role, List<ManualSelect.Token>
     private int _joins;
     private Token Current => tokens[_index];
 
-    public static ReportQuery Parse(string? input, string role)
+    public static ReportQuery Parse(string? input, RoleAccess access)
     {
         if (string.IsNullOrWhiteSpace(input) || input.Length > 8192)
             throw Invalid();
@@ -39,7 +39,7 @@ internal sealed partial class ManualSelect(string role, List<ManualSelect.Token>
             tokens.Add(new(kind, kind == "word" ? match.Value.ToLowerInvariant() : match.Value));
         }
         tokens.Add(new("end", ""));
-        return new ManualSelect(role, tokens).Statement();
+        return new ManualSelect(access, tokens).Statement();
     }
 
     private ReportQuery Statement()
@@ -107,7 +107,8 @@ internal sealed partial class ManualSelect(string role, List<ManualSelect.Token>
                 throw new DataFailure("ReportSourceDenied", 403);
             name = Word();
         }
-        if (!Sources.Contains(name) || !ResourceCatalog.Can(role, name, 'R'))
+        if (!Sources.Contains(name) || !access.CanRead(name) ||
+            (name == "vehicle" && access.Role is "pass_dispatcher" or "cargo_dispatcher"))
             throw new DataFailure("ReportSourceDenied", 403);
         return $"public.{Quote(name)}" + (Take("as") ? $" AS {Identifier()}" : "");
     }

@@ -1,8 +1,9 @@
 <UserControl x:Class="BD_RGR.Views.AnalyticsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:loc="clr-namespace:BD_RGR.Services"
+             xmlns:loc="clr-namespace:BD_RGR.Services;assembly=BD_RGR.Client"
              xmlns:views="clr-namespace:BD_RGR.Views"
+             xmlns:shared="clr-namespace:BD_RGR.Views;assembly=BD_RGR.Client"
              xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
              SizeChanged="Layout_Changed">
     <UserControl.Resources>
@@ -63,7 +64,7 @@
                                 <RowDefinition Height="Auto" SharedSizeGroup="DashboardFilterInput" />
                             </Grid.RowDefinitions>
                             <Label Content="{loc:Loc DashboardDateFrom}" Target="{Binding ElementName=StartDate}" />
-                            <views:LocalizedDatePicker x:Name="StartDate" Grid.Row="1" MinWidth="152" SelectedDate="{Binding From, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedDateFormat="Short" />
+                            <shared:LocalizedDatePicker x:Name="StartDate" Grid.Row="1" MinWidth="152" SelectedDate="{Binding From, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedDateFormat="Short" />
                         </Grid>
                         <Grid Style="{StaticResource DashboardFilterLayout}"
                               Visibility="{Binding HasPeriod, Converter={StaticResource BooleanToVisibility}}">
@@ -72,7 +73,7 @@
                                 <RowDefinition Height="Auto" SharedSizeGroup="DashboardFilterInput" />
                             </Grid.RowDefinitions>
                             <Label Content="{loc:Loc DashboardDateTo}" Target="{Binding ElementName=EndDate}" />
-                            <views:LocalizedDatePicker x:Name="EndDate" Grid.Row="1" MinWidth="152" SelectedDate="{Binding To, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedDateFormat="Short" />
+                            <shared:LocalizedDatePicker x:Name="EndDate" Grid.Row="1" MinWidth="152" SelectedDate="{Binding To, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedDateFormat="Short" />
                         </Grid>
                         <Button x:Name="ResetButton" Content="{loc:Loc DashboardReset}" VerticalAlignment="Bottom" Padding="9,6" Margin="0,0,0,6" Click="Reset_Click" />
                     </WrapPanel>

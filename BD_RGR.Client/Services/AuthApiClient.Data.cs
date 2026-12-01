@@ -8,6 +8,13 @@ public sealed partial class AuthApiClient
 {
     private readonly ConditionalWeakTable<Session, ResourceCatalogRequest> _resourceCatalogs = new();
 
+    public Task<WorkspaceItem[]> MenuAsync(Session session) => GetAsync<WorkspaceItem[]>(session, "menu");
+
+    internal async Task EnsureReportAccessAsync(Session session, string template)
+    {
+        using var response = await SendAsync(HttpMethod.Get, $"reports/{Uri.EscapeDataString(template)}/access", token: session.Token);
+    }
+
     public Task<BusinessResource[]> ResourcesAsync(Session session, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

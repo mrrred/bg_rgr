@@ -48,13 +48,26 @@ public partial class App : Application
     private void ShowSignIn(string username, AuthNotice? notice) =>
         ReplaceWindow(new AuthWindow(new AuthViewModel(_accounts, ShowWorkspace, username, notice)));
 
-    private void ShowWorkspace(Session session)
+    private async Task ShowWorkspace(Session session)
     {
-        var viewModel = new MainViewModel(session, _accounts, _preferences, ShowSignIn);
+        WorkspaceItem[] menu;
+        try
+        {
+            menu = await _accounts.MenuAsync(session);
+        }
+        catch (AuthApiException)
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            try { await _accounts.SignOutAsync(session, deadline.Token); }
+            catch (AuthApiException) { }
+            throw;
+        }
+        var viewModel = new MainViewModel(session, _accounts, _preferences, menu, ShowSignIn);
         var window = new MainWindow { DataContext = viewModel };
         window.Closed += (_, _) => viewModel.Dispose();
         AttachSessionCleanup(window, session);
         ReplaceWindow(window);
+        await viewModel.OpenFirstAsync();
     }
 
     private void AttachSessionCleanup(MainWindow window, Session session)

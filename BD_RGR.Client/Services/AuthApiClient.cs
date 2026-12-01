@@ -102,7 +102,7 @@ public sealed partial class AuthApiClient : IDisposable
                         or "InvalidCredentials" or "RoleUnavailable" or "SessionExpired"
                         or "InvalidCurrentPassword" or "RequiredNewPassword" or "DatabasePermissions"
                         or "DatabaseUnavailable" or "DatabaseSchema" or "RoleCatalogUnavailable" => new AuthApiException(error.Code),
-                    "BusinessDatabaseUnavailable" or "BusinessSchemaMismatch" or "BusinessRoleMismatch"
+                    "BusinessDatabaseUnavailable" or "BusinessSchemaMismatch" or "BusinessRoleMismatch" or "MenuConfigurationRequired"
                         or "RequiredField" or "InvalidField" or "InvalidReference"
                         or "RowNotFound" or "DuplicateRow" or "ValidationFailed" or "HasDependencies"
                         or "OperationDenied" or "AmbiguousVehicle" or "InvalidPeriod" or "ReportInvalidSql"

@@ -10,13 +10,15 @@ internal static class SelectEndpoints
     internal static void MapSelectQueries(this WebApplication app)
     {
         app.MapPost("/queries/select", (HttpContext context, DataEndpoints authorization, ReportingDatabase database,
-            SelectRequest request) => authorization.RunAsync(context, (role, ct) => ExecuteAsync(database, role, request, ct)));
+            SelectRequest request) => authorization.RunAsync(context, (access, ct) => ExecuteAsync(database, access, request, ct)));
     }
 
-    private static async Task<IResult> ExecuteAsync(ReportingDatabase database, string role, SelectRequest request,
+    private static async Task<IResult> ExecuteAsync(ReportingDatabase database, RoleAccess access, SelectRequest request,
         CancellationToken ct)
     {
-        var query = ManualSelect.Parse(request.Sql, role);
+        if (!access.CanOpenReport("manual"))
+            throw new DataFailure("OperationDenied", 403);
+        var query = ManualSelect.Parse(request.Sql, access);
         await using var connection = await database.OpenAsync(ct);
         try
         {

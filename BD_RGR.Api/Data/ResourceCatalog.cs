@@ -273,40 +273,4 @@ internal static class ResourceCatalog
         ["vehicle_registration_uq"] = "registration_number",
         ["workplace_name_uq"] = "name"
     };
-
-    internal static string Rights(string role, string table)
-    {
-        if (table == "vehicles_requiring_repair")
-            return role is "director" or "reader" ? "R" : "";
-        if (table == "vehicle")
-            return role is "director" or "reader" or "garage_engineer" ? "R" : "";
-
-        return role switch
-        {
-            "director" => "CRUD",
-            "reader" => "R",
-            "pass_dispatcher" => table switch
-            {
-                "passenger_vehicle" or "intermediate_point" or "route_assignment" => "CRUD",
-                "route" or "trip" => "CRU",
-                "brand" or "model" or "garage" or "point" => "R",
-                _ => ""
-            },
-            "cargo_dispatcher" => table switch
-            {
-                "truck" or "cargo" or "cargo_transportation" or "transported_cargo" => "CRUD",
-                "brand" or "model" or "garage" or "cargo_type" => "R",
-                _ => ""
-            },
-            "garage_engineer" => table switch
-            {
-                "passenger_vehicle" or "truck" or "auxiliary_vehicle" or "vehicle_mileage_log" => "CRUD",
-                "brand" or "model" or "garage" => "R",
-                _ => ""
-            },
-            _ => ""
-        };
-    }
-
-    internal static bool Can(string role, string table, char operation) => Rights(role, table).Contains(operation);
 }
