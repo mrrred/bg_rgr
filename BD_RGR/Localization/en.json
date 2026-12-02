@@ -441,7 +441,7 @@
   "GuideEmploymentTitle": "Record an employment event",
   "GuideEmploymentText": "Open Employment record from Tables or from the employee details. Select Add. Enter the date and event type: hiring, termination or transfer. Enter a termination reason when applicable. Choose the document type and enter its date and number. Select the employee, job position, occupation, specialty, qualification, workplace and department. Save the record. The document date must be on or before the event date. A termination reason applies to a termination event.",
   "GuideCrewsTitle": "Create a crew and choose a leader",
-  "GuideCrewsText": "In Tables → Crew, select Add. Enter the crew number and name, then find the leader by name or choose Unassigned. Save the record. Crews without a leader remain visible. Click an underlined name in the list to open the employee’s details. Use Crew membership to record a person’s membership separately.",
+  "GuideCrewsText": "In Tables → Crew, select Add. Enter the crew number and name, then select the leader by name and save the record. A crew leader is required. Click an underlined name in the list to open the employee’s details. Use Crew membership to record a person’s membership separately.",
   "GuideStaffAssignmentsTitle": "Record crew membership and vehicle assignments",
   "GuideStaffAssignmentsText": "Under Reference tables → Link tables, open Crew membership. Choose an employee and a crew, then save. An employee can have one membership. To transfer them, edit the existing record. Vehicle assignment connects an employee to a vehicle selected by plate number. Each employee–vehicle pair can have one entry. Both lists can also be opened from the employee details.",
   "GuideDirectoryUseTitle": "Use reference tables",

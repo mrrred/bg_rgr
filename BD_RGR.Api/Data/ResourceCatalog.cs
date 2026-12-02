@@ -48,7 +48,7 @@ internal static class ResourceCatalog
         [
             new("number", "FieldNumber", "text", MaxLength: 10),
             new("name", "FieldName", "text", MaxLength: 100),
-            new("foreman_id", "FieldForeman", "reference", Nullable: true, Target: "employee")
+            new("foreman_id", "FieldForeman", "reference", Target: "employee")
         ]),
         new("employee", "Employee",
         [
