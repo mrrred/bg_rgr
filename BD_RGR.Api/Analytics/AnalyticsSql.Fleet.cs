@@ -43,7 +43,6 @@ internal static partial class AnalyticsSql
         )
         """;
 
-    // The per-vehicle date constraint also supports index scans in both directions.
     private const string MileageRanking = VehicleScope + """
         , bounds AS (
             SELECT v.id, v.label, coalesce(a.reading_date, inside.reading_date) AS "startReading",
